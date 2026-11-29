@@ -27,6 +27,19 @@ const paramsSchema = z.object({
   id: z.string().uuid('id geçerli bir UUID olmalı'),
 });
 
+const trackingParamsSchema = z.object({
+  trackingCode: z.string().trim().min(3).max(20),
+});
+
+const nearbyQuerySchema = z.object({
+  latitude: z.coerce.number().finite().min(-90).max(90),
+  longitude: z.coerce.number().finite().min(-180).max(180),
+  radiusM: z.coerce.number().int().min(25).max(500).default(150),
+  windowDays: z.coerce.number().int().min(1).max(90).default(30),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  filter: z.enum(['all', 'open', 'resolved']).default('all'),
+});
+
 const imageParamsSchema = paramsSchema.extend({
   kind: z.enum(['original', 'anonymized', 'thumbnail']),
 });
@@ -125,6 +138,53 @@ export const reportsRoutes: FastifyPluginAsync<ReportsRoutesOptions> = async (ap
     }
 
     return { data: outcome.report };
+  });
+
+  /**
+   * GET /v1/public/reports/nearby
+   * Uygulama içi harita: yakındaki kamuya açık ihbarlar. Tam koordinat
+   * dönmez; konum 3 ondalığa yuvarlanır (≈110 m) ve mesafe kaba kovadır.
+   */
+  app.get('/public/reports/nearby', async (request) => {
+    const parsed = nearbyQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      throw unprocessable(
+        'Sorgu parametreleri geçersiz',
+        parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.') || '(sorgu)',
+          message: issue.message,
+        })),
+      );
+    }
+
+    const items = await opts.service.listNearby(parsed.data);
+    return { data: { items } };
+  });
+
+  /**
+   * GET /v1/public/reports/:trackingCode
+   * Hesapsız takip: durum, zaman çizelgesi ve varsa çözüm bilgisi.
+   */
+  app.get('/public/reports/:trackingCode', async (request) => {
+    const params = parseParams(request.params, trackingParamsSchema);
+    const report = await opts.service.getPublicReport(params.trackingCode);
+    return { data: report };
+  });
+
+  /**
+   * GET /v1/public/reports/:id/thumbnail
+   * Yalnızca anonimleştirilmiş görseli döndürür; orijinal asla açılmaz.
+   */
+  app.get('/public/reports/:id/thumbnail', async (request, reply) => {
+    const params = parseParams(request.params, paramsSchema);
+    const { record, data } = await opts.service.getPublicImage(params.id);
+
+    return reply
+      .header('content-type', record.mimeType || data.contentType)
+      .header('content-length', String(data.body.byteLength))
+      .header('cache-control', 'public, max-age=300')
+      .header('x-content-type-options', 'nosniff')
+      .send(data.body);
   });
 
   /** GET /v1/reports — sayfalı liste (özet; görseller hariç). */

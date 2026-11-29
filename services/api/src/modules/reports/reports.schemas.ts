@@ -32,6 +32,8 @@ const metadataBaseSchema = z.object({
     })
     .default({}),
   description: z.string().trim().max(500).optional(),
+  addressText: z.string().trim().max(300).optional(),
+  source: z.enum(['mobile', 'web', 'import']).default('mobile'),
   severity: z.number().int().min(1).max(5).optional(),
 });
 

@@ -24,6 +24,37 @@ export const REPORT_STATUSES = [
 
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
+/**
+ * Operasyon durumu: sahadaki çözüm sürecini anlatır. AI inceleme durumu
+ * (`ReportStatus`) ile karıştırılmamalıdır; `auto_approved` çözüldü demek değildir.
+ */
+export const WORKFLOW_STATUSES = [
+  'received',
+  'under_review',
+  'assigned',
+  'in_progress',
+  'resolved',
+  'closed',
+  'duplicate',
+] as const;
+
+export type WorkflowStatus = (typeof WORKFLOW_STATUSES)[number];
+
+/** Vatandaşa gösterilen sade durum etiketleri. */
+export const CITIZEN_STATUS_LABELS: Record<WorkflowStatus, string> = {
+  received: 'Alındı',
+  under_review: 'İnceleniyor',
+  assigned: 'Ekibe atandı',
+  in_progress: 'Çalışma başladı',
+  resolved: 'Çözüldü',
+  closed: 'Kapatıldı',
+  duplicate: 'Birleştirildi',
+};
+
+export function citizenStatusLabel(status: WorkflowStatus): string {
+  return CITIZEN_STATUS_LABELS[status];
+}
+
 export const DECISION_OUTCOMES = [
   'auto_accept',
   'manual_review',
@@ -56,6 +87,9 @@ export interface ReportImageDto {
 export interface ReportDto {
   id: string;
   clientReportId: string;
+  trackingCode: string;
+  workflowStatus: WorkflowStatus;
+  statusLabel: string;
   violationType: ViolationType;
   violationLabel: string | null;
   status: ReportStatus;
@@ -71,6 +105,13 @@ export interface ReportDto {
     accuracyM: number | null;
     source: GpsSource;
   };
+  addressText: string | null;
+  areaLabel: string | null;
+  assignedUnit: string | null;
+  slaDueAt: string | null;
+  resolvedAt: string | null;
+  publicVisibility: boolean;
+  source: string;
   h3: {
     cell: string | null;
     resolution: number;
@@ -94,6 +135,7 @@ export interface ReportSummaryDto extends Omit<ReportDto, 'images'> {
 
 export interface NewReportInput {
   clientReportId: string;
+  trackingCode: string;
   violationType: ViolationType;
   capturedAt: Date;
   latitude: number;
@@ -101,6 +143,9 @@ export interface NewReportInput {
   accuracyM: number | null;
   gpsSource: GpsSource;
   description: string | null;
+  addressText: string | null;
+  publicAreaLabel: string | null;
+  source: string;
   severity: number | null;
   deviceInfo: Record<string, unknown>;
   duplicateOf: string | null;
@@ -204,4 +249,60 @@ export interface ReportImageRecord {
 export interface CreateReportOutcome {
   report: ReportDto;
   replayed: boolean;
+}
+
+/** Vatandaş zaman çizelgesindeki tek olay. */
+export interface PublicTimelineEvent {
+  status: WorkflowStatus;
+  label: string;
+  at: string;
+  note: string | null;
+}
+
+/** Hesapsız takip kodunun döndürdüğü güvenli kayıt. */
+export interface PublicReportDto {
+  trackingCode: string;
+  violationType: ViolationType;
+  violationLabel: string | null;
+  status: WorkflowStatus;
+  statusLabel: string;
+  reviewStatus: ReportStatus;
+  createdAt: string;
+  updatedAt: string;
+  areaLabel: string | null;
+  timeline: PublicTimelineEvent[];
+  resolution: {
+    resolvedAt: string;
+    note: string | null;
+    afterImageUrl: string | null;
+  } | null;
+  canConfirm: boolean;
+}
+
+export type PublicNearbyFilter = 'all' | 'open' | 'resolved';
+
+export interface PublicNearbyQuery {
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+  windowDays: number;
+  limit: number;
+  filter: PublicNearbyFilter;
+}
+
+/** Kamuya açık harita öğesi; tam koordinat yerine yuvarlanmış konum döner. */
+export interface PublicNearbyReportDto {
+  id: string;
+  violationType: ViolationType;
+  violationLabel: string | null;
+  status: WorkflowStatus;
+  statusLabel: string;
+  location: {
+    latitude: number;
+    longitude: number;
+  };
+  distanceBucket: string;
+  distanceM: number;
+  createdAt: string;
+  thumbnailUrl: string | null;
 }

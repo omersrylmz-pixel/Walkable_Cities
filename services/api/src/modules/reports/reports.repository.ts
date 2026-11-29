@@ -10,6 +10,9 @@ import type {
   NearDuplicateMatch,
   NewReportInput,
   PaginatedReports,
+  PublicNearbyQuery,
+  PublicNearbyReportDto,
+  PublicTimelineEvent,
   ReportDto,
   ReportImageDto,
   ReportImageRecord,
@@ -17,12 +20,17 @@ import type {
   ReportSummaryDto,
   ViolationType,
   ViolationTypeMeta,
+  WorkflowStatus,
 } from './reports.types.js';
+import { citizenStatusLabel } from './reports.types.js';
 
 export interface ReportsRepository {
   findByClientReportId(clientReportId: string): Promise<ReportDto | null>;
   findById(id: string): Promise<ReportDto | null>;
+  findByTrackingCode(trackingCode: string): Promise<ReportDto | null>;
   list(query: ListReportsQuery): Promise<PaginatedReports>;
+  listNearby(query: PublicNearbyQuery): Promise<PublicNearbyReportDto[]>;
+  listPublicEvents(reportId: string): Promise<PublicTimelineEvent[]>;
   create(input: NewReportInput): Promise<ReportDto>;
   findExactImageDuplicate(sha256: Buffer): Promise<ImageDuplicateMatch | null>;
   findNearDuplicate(input: {
@@ -34,6 +42,7 @@ export interface ReportsRepository {
     windowHours?: number;
   }): Promise<NearDuplicateMatch | null>;
   getImage(reportId: string, kind: string): Promise<ReportImageRecord | null>;
+  getPublicImage(reportId: string): Promise<ReportImageRecord | null>;
   getViolationTypes(): Promise<ViolationTypeMeta[]>;
   getThresholds(): Promise<DecisionThresholds>;
 }
@@ -41,6 +50,8 @@ export interface ReportsRepository {
 const REPORT_COLUMNS = `
   r.id,
   r.client_report_id,
+  r.tracking_code,
+  r.workflow_status,
   r.violation_type,
   r.status,
   r.decision,
@@ -51,6 +62,13 @@ const REPORT_COLUMNS = `
   r.received_at,
   r.gps_accuracy_m,
   r.gps_source,
+  r.address_text,
+  r.public_area_label,
+  r.assigned_unit,
+  r.sla_due_at,
+  r.resolved_at,
+  r.public_visibility,
+  r.source,
   r.h3_cell,
   r.h3_resolution,
   r.model_version,
@@ -70,6 +88,8 @@ const REPORT_COLUMNS = `
 interface ReportRow {
   id: string;
   client_report_id: string;
+  tracking_code: string;
+  workflow_status: WorkflowStatus;
   violation_type: ViolationType;
   status: ReportStatus;
   decision: DecisionOutcome | null;
@@ -80,6 +100,13 @@ interface ReportRow {
   received_at: Date;
   gps_accuracy_m: string | null;
   gps_source: GpsSource;
+  address_text: string | null;
+  public_area_label: string | null;
+  assigned_unit: string | null;
+  sla_due_at: Date | null;
+  resolved_at: Date | null;
+  public_visibility: boolean;
+  source: string;
   h3_cell: string | null;
   h3_resolution: number;
   model_version: string | null;
@@ -142,6 +169,24 @@ export class PgReportsRepository implements ReportsRepository {
         WHERE r.id = $1
         LIMIT 1`,
       [id],
+    );
+
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+
+    return this.hydrate(row);
+  }
+
+  async findByTrackingCode(trackingCode: string): Promise<ReportDto | null> {
+    const { rows } = await this.pool.query<ReportRow>(
+      `SELECT ${REPORT_COLUMNS}
+         FROM reports r
+         LEFT JOIN violation_type_catalog c ON c.code = r.violation_type
+        WHERE r.tracking_code = $1
+        LIMIT 1`,
+      [trackingCode],
     );
 
     const row = rows[0];
@@ -217,6 +262,104 @@ export class PgReportsRepository implements ReportsRepository {
     };
   }
 
+  async listNearby(query: PublicNearbyQuery): Promise<PublicNearbyReportDto[]> {
+    const conditions = [
+      'r.public_visibility',
+      'r.duplicate_of IS NULL',
+      'r.retention_expires_at > now()',
+      `r.captured_at >= now() - ($4::text || ' days')::interval`,
+      `ST_DWithin(
+         r.location::geography,
+         ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+         $3
+       )`,
+    ];
+
+    if (query.filter === 'open') {
+      conditions.push(
+        `r.workflow_status IN ('received', 'under_review', 'assigned', 'in_progress')`,
+      );
+    } else if (query.filter === 'resolved') {
+      conditions.push(`r.workflow_status = 'resolved'`);
+    } else {
+      conditions.push(
+        `r.workflow_status IN ('received', 'under_review', 'assigned', 'in_progress', 'resolved')`,
+      );
+    }
+
+    const { rows } = await this.pool.query<{
+      id: string;
+      violation_type: ViolationType;
+      label_tr: string | null;
+      workflow_status: WorkflowStatus;
+      captured_at: Date;
+      latitude: number;
+      longitude: number;
+      distance_m: number;
+      has_thumbnail: boolean;
+    }>(
+      `SELECT r.id,
+              r.violation_type,
+              c.label_tr,
+              r.workflow_status,
+              r.captured_at,
+              round(ST_Y(r.location)::numeric, 3)::float8 AS latitude,
+              round(ST_X(r.location)::numeric, 3)::float8 AS longitude,
+              ST_Distance(
+                r.location::geography,
+                ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
+              )::float8 AS distance_m,
+              EXISTS (
+                SELECT 1 FROM report_images i
+                 WHERE i.report_id = r.id AND i.kind = 'anonymized'
+              ) AS has_thumbnail
+         FROM reports r
+         LEFT JOIN violation_type_catalog c ON c.code = r.violation_type
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY distance_m ASC, r.captured_at DESC
+        LIMIT $5`,
+      [query.longitude, query.latitude, query.radiusM, query.windowDays, query.limit],
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      violationType: row.violation_type,
+      violationLabel: row.label_tr,
+      status: row.workflow_status,
+      statusLabel: citizenStatusLabel(row.workflow_status),
+      location: { latitude: row.latitude, longitude: row.longitude },
+      distanceBucket: distanceBucket(row.distance_m),
+      distanceM: Math.round(row.distance_m),
+      createdAt: row.captured_at.toISOString(),
+      thumbnailUrl: row.has_thumbnail
+        ? `/v1/public/reports/${row.id}/thumbnail`
+        : null,
+    }));
+  }
+
+  async listPublicEvents(reportId: string): Promise<PublicTimelineEvent[]> {
+    const { rows } = await this.pool.query<{
+      to_status: WorkflowStatus;
+      public_note: string | null;
+      created_at: Date;
+    }>(
+      `SELECT to_status, public_note, created_at
+         FROM report_events
+        WHERE report_id = $1
+          AND visible_to_citizen
+          AND to_status IS NOT NULL
+        ORDER BY created_at ASC, id ASC`,
+      [reportId],
+    );
+
+    return rows.map((row) => ({
+      status: row.to_status,
+      label: citizenStatusLabel(row.to_status),
+      at: row.created_at.toISOString(),
+      note: row.public_note,
+    }));
+  }
+
   async create(input: NewReportInput): Promise<ReportDto> {
     const client = await this.pool.connect();
 
@@ -225,25 +368,30 @@ export class PgReportsRepository implements ReportsRepository {
 
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO reports (
-            client_report_id, violation_type, captured_at, location,
-            gps_accuracy_m, gps_source, description, severity,
+            client_report_id, tracking_code, violation_type, captured_at, location,
+            gps_accuracy_m, gps_source, address_text, public_area_label, source,
+            description, severity,
             duplicate_of, duplicate_score, device_info,
             anonymized_at, retention_expires_at, integrity,
             confidence_score, model_version, ai_metadata
          ) VALUES (
-            $1, $2::violation_type, $3, ST_SetSRID(ST_MakePoint($4, $5), 4326),
-            $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15::jsonb,
-            $16, $17, $18::jsonb
+            $1, $2, $3::violation_type, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326),
+            $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb,
+            $20, $21, $22::jsonb
          )
          RETURNING id`,
         [
           input.clientReportId,
+          input.trackingCode,
           input.violationType,
           input.capturedAt,
           input.longitude,
           input.latitude,
           input.accuracyM,
           input.gpsSource,
+          input.addressText,
+          input.publicAreaLabel,
+          input.source,
           input.description,
           input.severity,
           input.duplicateOf,
@@ -409,6 +557,23 @@ export class PgReportsRepository implements ReportsRepository {
     return row ? { storagePath: row.storage_path, mimeType: row.mime_type } : null;
   }
 
+  /**
+   * Kamuya açık görsel: yalnızca anonimleştirilmiş kopya döner. Anonim kopya
+   * yoksa orijinal asla kamuya açılmaz (`null`).
+   */
+  async getPublicImage(reportId: string): Promise<ReportImageRecord | null> {
+    const { rows } = await this.pool.query<{ storage_path: string; mime_type: string }>(
+      `SELECT storage_path, mime_type
+         FROM report_images
+        WHERE report_id = $1 AND kind = 'anonymized'
+        LIMIT 1`,
+      [reportId],
+    );
+
+    const row = rows[0];
+    return row ? { storagePath: row.storage_path, mimeType: row.mime_type } : null;
+  }
+
   async getViolationTypes(): Promise<ViolationTypeMeta[]> {
     const { rows } = await this.pool.query<{
       code: ViolationType;
@@ -468,6 +633,9 @@ export class PgReportsRepository implements ReportsRepository {
     return {
       id: row.id,
       clientReportId: row.client_report_id,
+      trackingCode: row.tracking_code,
+      workflowStatus: row.workflow_status,
+      statusLabel: citizenStatusLabel(row.workflow_status),
       violationType: row.violation_type,
       violationLabel: row.label_tr,
       status: row.status,
@@ -483,6 +651,13 @@ export class PgReportsRepository implements ReportsRepository {
         accuracyM: row.gps_accuracy_m === null ? null : Number(row.gps_accuracy_m),
         source: row.gps_source,
       },
+      addressText: row.address_text,
+      areaLabel: row.public_area_label,
+      assignedUnit: row.assigned_unit,
+      slaDueAt: row.sla_due_at?.toISOString() ?? null,
+      resolvedAt: row.resolved_at?.toISOString() ?? null,
+      publicVisibility: row.public_visibility,
+      source: row.source,
       h3: {
         cell: row.h3_cell,
         resolution: row.h3_resolution,
@@ -522,4 +697,21 @@ function mapImage(row: ImageRow): ReportImageDto {
     blurApplied: row.blur_applied,
     createdAt: row.created_at.toISOString(),
   };
+}
+
+/**
+ * KVKK: kamuya açık mesafe yalnızca kaba kovalarla döner; kesin metre
+ * vatandaş ekranında gösterilmez.
+ */
+function distanceBucket(distanceM: number): string {
+  if (distanceM < 50) {
+    return '50 m içinde';
+  }
+  if (distanceM < 150) {
+    return '50-150 m';
+  }
+  if (distanceM < 300) {
+    return '150-300 m';
+  }
+  return '300 m üzeri';
 }

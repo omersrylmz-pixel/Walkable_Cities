@@ -25,11 +25,15 @@ function makeContext(): AppContext {
   const repository = {
     findByClientReportId: vi.fn(async () => null),
     findById: vi.fn(async () => null),
+    findByTrackingCode: vi.fn(async () => null),
     list: vi.fn(async () => ({ items: [], total: 0, limit: 20, offset: 0 })),
+    listNearby: vi.fn(async () => []),
+    listPublicEvents: vi.fn(async () => []),
     create: vi.fn(),
     findExactImageDuplicate: vi.fn(async () => null),
     findNearDuplicate: vi.fn(async () => null),
     getImage: vi.fn(async () => null),
+    getPublicImage: vi.fn(async () => null),
     getViolationTypes: vi.fn(async () => [
       {
         code: 'kaldirim_isgali',

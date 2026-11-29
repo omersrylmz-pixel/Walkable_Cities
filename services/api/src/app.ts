@@ -92,6 +92,8 @@ export async function buildApp(
     meta: '/v1/meta',
     settings: '/v1/settings',
     analytics: '/v1/analytics/h3',
+    publicNearby: '/v1/public/reports/nearby',
+    publicTracking: '/v1/public/reports/:trackingCode',
   }));
 
   // Havuzu uygulama yaşam döngüsüne bağla.

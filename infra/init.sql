@@ -63,6 +63,18 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN
+    CREATE TYPE workflow_status AS ENUM (
+        'received',     -- ihbar bize ulaştı
+        'under_review', -- ekip bilgileri inceliyor
+        'assigned',     -- birim/ekip görevlendirildi
+        'in_progress',  -- saha ekibi iş üzerinde
+        'resolved',     -- çözüm notu ve fotoğrafıyla kapatıldı
+        'closed',       -- çözülemedi / kapsam dışı
+        'duplicate'     -- başka ihbarla birleştirildi
+    );
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
     CREATE TYPE decision_outcome AS ENUM (
         'auto_accept',
         'manual_review',
@@ -170,6 +182,10 @@ CREATE TABLE IF NOT EXISTS reports (
 
     violation_type        violation_type   NOT NULL,
     status                report_status    NOT NULL DEFAULT 'queued',
+    -- Vatandaş takip kodu; migration 0007 ile eklenir, varsayılanı fonksiyon üretir.
+    tracking_code         text,
+    -- Operasyon durumu: AI inceleme durumundan bağımsızdır.
+    workflow_status       workflow_status  NOT NULL DEFAULT 'received',
     decision              decision_outcome,
     confidence_score      numeric(4,3)
                           CHECK (confidence_score IS NULL
@@ -187,6 +203,13 @@ CREATE TABLE IF NOT EXISTS reports (
     gps_source            text             NOT NULL DEFAULT 'device'
                           CHECK (gps_source IN ('device', 'exif', 'manual')),
     address_text          text,
+    public_area_label     text,
+    assigned_unit         text,
+    sla_due_at            timestamptz,
+    resolved_at           timestamptz,
+    public_visibility     boolean          NOT NULL DEFAULT true,
+    source                text             NOT NULL DEFAULT 'mobile'
+                          CHECK (source IN ('mobile', 'web', 'import')),
 
     -- H3 altıgen indeksleme (res 9 ≈ 0.1 km²)
     h3_resolution         smallint         NOT NULL DEFAULT 9
@@ -234,6 +257,12 @@ COMMENT ON COLUMN reports.decision IS
     'Karar motoru çıktısı; skor eşiklerine göre otomatik veya manuel atanır.';
 COMMENT ON COLUMN reports.retention_expires_at IS
     'KVKK saklama süresi sonu; görseller bu tarihten sonra silinir.';
+COMMENT ON COLUMN reports.tracking_code IS
+    'Vatandaşın hesapsız takip kodu (YY-XXXXXX, Crockford Base32).';
+COMMENT ON COLUMN reports.workflow_status IS
+    'Sahadaki operasyon durumu; AI inceleme durumundan (status) bağımsızdır.';
+COMMENT ON COLUMN reports.public_visibility IS
+    'Kamuya açık uygulama içi haritada gösterilsin mi?';
 
 -- -----------------------------------------------------------------------------
 -- 5) Görseller (KVKK + mükerrer tespiti)
@@ -318,6 +347,28 @@ CREATE TABLE IF NOT EXISTS report_audit_log (
 
 COMMENT ON TABLE report_audit_log IS
     'Durum geçişleri ve moderasyon işlemlerinin değiştirilemez denetim izi.';
+
+-- -----------------------------------------------------------------------------
+-- 7b) Vatandaş zaman çizelgesi
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS report_events (
+    id                 bigserial        PRIMARY KEY,
+    report_id          uuid             NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+    event_type         text             NOT NULL,
+    from_status        workflow_status,
+    to_status          workflow_status,
+    actor_type         text             NOT NULL DEFAULT 'system'
+                       CHECK (actor_type IN ('citizen', 'staff', 'field_team', 'system')),
+    actor_id           uuid,
+    public_note        text,
+    internal_note      text,
+    payload            jsonb            NOT NULL DEFAULT '{}'::jsonb,
+    visible_to_citizen boolean          NOT NULL DEFAULT true,
+    created_at         timestamptz      NOT NULL DEFAULT now()
+);
+
+COMMENT ON TABLE report_events IS
+    'Vatandaş zaman çizelgesi ve denetim olayları. İç notlar visible_to_citizen=false ile saklanır.';
 
 -- -----------------------------------------------------------------------------
 -- 8) Mekânsal analiz çıktıları (DBSCAN / Getis-Ord Gi*)
@@ -477,7 +528,75 @@ BEGIN
 END;
 $$;
 
--- 9.5 updated_at bakımı
+-- 9.5 Takip kodu üretimi (Crockford Base32; karışan 0/O ve 1/I/L yok).
+CREATE OR REPLACE FUNCTION generate_tracking_code()
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+AS $$
+DECLARE
+    candidate text;
+BEGIN
+    LOOP
+        SELECT 'YY-' || string_agg(
+                   substr('0123456789ABCDEFGHJKMNPQRSTVWXYZ',
+                          (floor(random() * 32))::int + 1, 1),
+                   '' ORDER BY n)
+          INTO candidate
+          FROM generate_series(1, 6) AS s(n);
+
+        EXIT WHEN NOT EXISTS (
+            SELECT 1 FROM reports WHERE tracking_code = candidate
+        );
+    END LOOP;
+
+    RETURN candidate;
+END;
+$$;
+
+COMMENT ON FUNCTION generate_tracking_code() IS
+    'Çakışmasız, tahmin edilemez 6 karakterlik vatandaş takip kodu üretir.';
+
+ALTER TABLE reports ALTER COLUMN tracking_code SET DEFAULT generate_tracking_code();
+ALTER TABLE reports ALTER COLUMN tracking_code SET NOT NULL;
+
+-- 9.6 İlk "Alındı" olayı: tohumlama ve doğrudan SQL eklemeleri de zaman
+-- çizelgesi üretsin.
+CREATE OR REPLACE FUNCTION record_report_initial_event()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO report_events (
+        report_id, event_type, from_status, to_status, actor_type,
+        public_note, visible_to_citizen, created_at
+    ) VALUES (
+        NEW.id, 'received', NULL, NEW.workflow_status, 'citizen',
+        'İhbar bize ulaştı.', true, NEW.received_at
+    );
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION record_report_status_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF OLD.workflow_status IS DISTINCT FROM NEW.workflow_status THEN
+        INSERT INTO report_events (
+            report_id, event_type, from_status, to_status, actor_type,
+            public_note, visible_to_citizen, created_at
+        ) VALUES (
+            NEW.id, 'status_changed', OLD.workflow_status, NEW.workflow_status,
+            'system', NULL, true, now()
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- 9.7 updated_at bakımı
 CREATE OR REPLACE FUNCTION touch_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -505,6 +624,16 @@ DROP TRIGGER IF EXISTS trg_reports_h3_cell ON reports;
 CREATE TRIGGER trg_reports_h3_cell
     BEFORE INSERT OR UPDATE OF location, h3_resolution ON reports
     FOR EACH ROW EXECUTE FUNCTION set_report_h3_cell();
+
+DROP TRIGGER IF EXISTS trg_reports_initial_event ON reports;
+CREATE TRIGGER trg_reports_initial_event
+    AFTER INSERT ON reports
+    FOR EACH ROW EXECUTE FUNCTION record_report_initial_event();
+
+DROP TRIGGER IF EXISTS trg_reports_status_change ON reports;
+CREATE TRIGGER trg_reports_status_change
+    AFTER UPDATE OF workflow_status ON reports
+    FOR EACH ROW EXECUTE FUNCTION record_report_status_change();
 
 DROP TRIGGER IF EXISTS trg_reports_updated_at ON reports;
 CREATE TRIGGER trg_reports_updated_at
@@ -547,6 +676,21 @@ CREATE INDEX IF NOT EXISTS idx_reports_captured_brin
 CREATE INDEX IF NOT EXISTS idx_reports_duplicate_of
     ON reports (duplicate_of)
     WHERE duplicate_of IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS reports_tracking_code_key
+    ON reports (tracking_code);
+
+CREATE INDEX IF NOT EXISTS idx_reports_workflow_sla
+    ON reports (workflow_status, sla_due_at);
+
+CREATE INDEX IF NOT EXISTS idx_reports_public_map
+    ON reports (captured_at DESC)
+    WHERE public_visibility
+      AND duplicate_of IS NULL
+      AND workflow_status IN ('received', 'under_review', 'assigned', 'in_progress', 'resolved');
+
+CREATE INDEX IF NOT EXISTS idx_report_events_report
+    ON report_events (report_id, created_at ASC, id ASC);
 
 CREATE INDEX IF NOT EXISTS idx_report_images_report
     ON report_images (report_id);

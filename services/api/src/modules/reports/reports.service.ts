@@ -17,6 +17,7 @@ import {
   type ReportIntegrity,
 } from '../../shared/integrity.js';
 import type { StorageAdapter, StoredObject, StoredObjectData } from '../../storage/types.js';
+import { generateTrackingCode, normalizeTrackingCode } from '../../shared/tracking-code.js';
 import type { ReportsRepository } from './reports.repository.js';
 import { parseReportMetadata, type ReportMetadata } from './reports.schemas.js';
 import type {
@@ -24,7 +25,11 @@ import type {
   ListReportsQuery,
   NewReportEvaluationInput,
   NewReportImageInput,
+  NewReportInput,
   PaginatedReports,
+  PublicNearbyQuery,
+  PublicNearbyReportDto,
+  PublicReportDto,
   ReportDto,
   ReportImageRecord,
 } from './reports.types.js';
@@ -254,7 +259,7 @@ export class ReportsService {
     }
 
     try {
-      const report = await this.deps.repository.create({
+      const report = await this.createReportWithTrackingCode({
         clientReportId: metadata.clientReportId,
         violationType: metadata.violationType,
         capturedAt,
@@ -263,6 +268,9 @@ export class ReportsService {
         accuracyM: metadata.location.accuracyM ?? null,
         gpsSource: metadata.location.source,
         description: metadata.description ?? null,
+        addressText: metadata.addressText ?? null,
+        publicAreaLabel: metadata.addressText ? firstAddressPart(metadata.addressText) : null,
+        source: metadata.source,
         severity: metadata.severity ?? analysis.severity,
         deviceInfo: {
           platform: metadata.device.platform,
@@ -298,6 +306,104 @@ export class ReportsService {
 
       throw error;
     }
+  }
+
+  /**
+   * Takip kodunu üretip kaydı oluşturur. Kod çakışırsa (çok düşük olasılık)
+   * yeni kodla en fazla 5 kez dener.
+   */
+  private async createReportWithTrackingCode(
+    input: Omit<NewReportInput, 'trackingCode'>,
+  ): Promise<ReportDto> {
+    let lastError: unknown = null;
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        return await this.deps.repository.create({
+          ...input,
+          trackingCode: generateTrackingCode(),
+        });
+      } catch (error) {
+        lastError = error;
+        if (!isUniqueViolation(error)) {
+          throw error;
+        }
+        // clientReportId çakışması kod değil kayıt düzeyinde ele alınır.
+        const existing = await this.deps.repository.findByClientReportId(input.clientReportId);
+        if (existing) {
+          throw error;
+        }
+      }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error('Takip kodu üretilemedi');
+  }
+
+  /** Takip koduyla hesapsız sorgulama; güvenli, koordinatsız DTO döner. */
+  async getPublicReport(trackingCode: string): Promise<PublicReportDto> {
+    const normalized = normalizeTrackingCode(trackingCode);
+    if (!normalized) {
+      throw notFound('Takip kodu bulunamadı');
+    }
+
+    const report = await this.deps.repository.findByTrackingCode(normalized);
+    if (!report) {
+      throw notFound('Takip kodu bulunamadı');
+    }
+
+    const timeline = await this.deps.repository.listPublicEvents(report.id);
+
+    const resolution =
+      report.workflowStatus === 'resolved' && report.resolvedAt
+        ? {
+            resolvedAt: report.resolvedAt,
+            note: null,
+            afterImageUrl: null,
+          }
+        : null;
+
+    return {
+      trackingCode: report.trackingCode,
+      violationType: report.violationType,
+      violationLabel: report.violationLabel,
+      status: report.workflowStatus,
+      statusLabel: report.statusLabel,
+      reviewStatus: report.status,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+      areaLabel: report.areaLabel,
+      timeline:
+        timeline.length > 0
+          ? timeline
+          : [
+              {
+                status: report.workflowStatus,
+                label: report.statusLabel,
+                at: report.createdAt,
+                note: null,
+              },
+            ],
+      resolution,
+      canConfirm: report.workflowStatus === 'resolved',
+    };
+  }
+
+  /** Uygulama içi harita: yakındaki kamuya açık ihbarlar (yuvarlanmış konum). */
+  async listNearby(query: PublicNearbyQuery): Promise<PublicNearbyReportDto[]> {
+    return this.deps.repository.listNearby(query);
+  }
+
+  /** Kamuya açık görsel: yalnızca anonimleştirilmiş kopya. */
+  async getPublicImage(
+    reportId: string,
+  ): Promise<{ record: ReportImageRecord; data: StoredObjectData }> {
+    const record = await this.deps.repository.getPublicImage(reportId);
+    if (!record) {
+      throw notFound('Görsel bulunamadı');
+    }
+
+    const data = await this.deps.storage.get(record.storagePath);
+    return { record, data };
   }
 
   /**
@@ -540,4 +646,17 @@ function isUniqueViolation(error: unknown): boolean {
     error !== null &&
     (error as { code?: string }).code === '23505'
   );
+}
+
+/**
+ * Adres metninden kamuya açık yaklaşık bölge etiketi üretir.
+ * "Caferağa Mah., Kadıköy, İstanbul" -> "Kadıköy"
+ */
+function firstAddressPart(addressText: string): string | null {
+  const parts = addressText
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+
+  return parts[1] ?? parts[0] ?? null;
 }

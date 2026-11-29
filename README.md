@@ -6,6 +6,8 @@ Yapay zekâ destekli, KVKK uyumlu ve mekânsal analiz odaklı bir yaya yolu ihla
 
 > **Durum:** Faz 5 — yönetici ayarları (eşikler + KVKK + sistem denetim izi), AI skorlama hattı (AI yokken kural tabanlı yedek skor), sunucu tarafı H3 analitiği (7/8/9 çözünürlük, tür/zaman filtreleri) ve İstanbul demo verisi tamamlandı. Gerçek YOLO26 / RF-DETR / segmentasyon ağırlıkları ve doğrulama seti henüz yok; geliştirme/CI ortamında deterministik yedek hat kullanılıyor.
 
+> **Ürün tasarımı:** [Ürün spesifikasyonu](docs/PRODUCT_SPEC.md) · [Wireframe'ler](docs/WIREFRAMES.md) — vatandaş mobil deneyimi ve belediye arka ofisi.
+
 ---
 
 ## İçindekiler

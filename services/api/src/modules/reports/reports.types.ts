@@ -302,7 +302,6 @@ export interface PublicNearbyReportDto {
     longitude: number;
   };
   distanceBucket: string;
-  distanceM: number;
   createdAt: string;
   thumbnailUrl: string | null;
 }

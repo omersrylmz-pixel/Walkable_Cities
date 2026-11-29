@@ -161,7 +161,6 @@ export interface NearbyReport {
   statusLabel: string;
   location: { latitude: number; longitude: number };
   distanceBucket: string;
-  distanceM: number;
   createdAt: string;
   thumbnailUrl: string | null;
 }

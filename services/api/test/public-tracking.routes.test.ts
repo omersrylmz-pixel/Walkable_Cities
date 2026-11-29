@@ -79,7 +79,6 @@ function makeApp(report: ReportDto | null): {
         statusLabel: 'Ekibe atandı',
         location: { latitude: 41.008, longitude: 28.978 },
         distanceBucket: '50 m içinde',
-        distanceM: 12,
         createdAt: '2026-03-15T12:00:00.000Z',
         thumbnailUrl: `/v1/public/reports/${REPORT_ID}/thumbnail`,
       },
@@ -191,6 +190,8 @@ describe('Kamuya açık takip ve harita uçları', () => {
       distanceBucket: '50 m içinde',
       statusLabel: 'Ekibe atandı',
     });
+    // Kesin mesafe kamuya açık yanıtta yer almaz.
+    expect(JSON.stringify(items)).not.toContain('distanceM');
     expect(built.repository.listNearby).toHaveBeenCalledWith(
       expect.objectContaining({ radiusM: 150, windowDays: 30, filter: 'open' }),
     );

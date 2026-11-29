@@ -329,7 +329,6 @@ export class PgReportsRepository implements ReportsRepository {
       statusLabel: citizenStatusLabel(row.workflow_status),
       location: { latitude: row.latitude, longitude: row.longitude },
       distanceBucket: distanceBucket(row.distance_m),
-      distanceM: Math.round(row.distance_m),
       createdAt: row.captured_at.toISOString(),
       thumbnailUrl: row.has_thumbnail
         ? `/v1/public/reports/${row.id}/thumbnail`

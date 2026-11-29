@@ -1,7 +1,12 @@
 import { Platform } from 'react-native';
 
 import { API_URL, APP_VERSION } from './config';
-import type { CreateReportResponse, QueueItem } from './types';
+import type {
+  CreateReportResponse,
+  NearbyReport,
+  PublicReport,
+  QueueItem,
+} from './types';
 
 /**
  * API'den dönen hata. `retryable` false ise istek aynı gövdeyle tekrar
@@ -41,7 +46,7 @@ export async function postReport(item: QueueItem): Promise<CreateReportResponse[
         latitude: item.latitude,
         longitude: item.longitude,
         accuracyM: item.accuracyM,
-        source: 'device',
+        source: item.gpsSource ?? 'device',
       },
       device: {
         platform: detectPlatform(),
@@ -49,6 +54,8 @@ export async function postReport(item: QueueItem): Promise<CreateReportResponse[
         clockDriftSeconds: item.clockDriftSeconds ?? undefined,
       },
       description: item.description ?? undefined,
+      addressText: item.addressText ?? undefined,
+      source: Platform.OS === 'web' ? 'web' : 'mobile',
     }),
   );
 
@@ -144,6 +151,64 @@ export async function measureClockDriftSeconds(): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+/** Harita için yakındaki kamuya açık ihbarları getirir. */
+export async function getNearbyReports(input: {
+  latitude: number;
+  longitude: number;
+  filter?: 'all' | 'open' | 'resolved';
+  radiusM?: number;
+  windowDays?: number;
+}): Promise<NearbyReport[]> {
+  const params = new URLSearchParams({
+    latitude: String(input.latitude),
+    longitude: String(input.longitude),
+    filter: input.filter ?? 'all',
+    radiusM: String(input.radiusM ?? 300),
+    windowDays: String(input.windowDays ?? 30),
+    limit: '60',
+  });
+
+  const payload = await getJson(`/v1/public/reports/nearby?${params.toString()}`);
+  return (payload as { data?: { items?: NearbyReport[] } }).data?.items ?? [];
+}
+
+/** Takip koduyla ihbar durumunu ve zaman çizelgesini getirir. */
+export async function getPublicReport(trackingCode: string): Promise<PublicReport | null> {
+  const encoded = encodeURIComponent(trackingCode.trim());
+  try {
+    const payload = await getJson(`/v1/public/reports/${encoded}`);
+    return (payload as { data?: PublicReport }).data ?? null;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function getJson(path: string): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      headers: { accept: 'application/json' },
+    });
+  } catch (error) {
+    throw new ApiError(
+      `Sunucuya ulaşılamadı: ${describeError(error)}`,
+      null,
+      true,
+      'NETWORK_ERROR',
+    );
+  }
+
+  const payload = await safeJson(response);
+  if (!response.ok) {
+    const detail = (payload as { detail?: string } | null)?.detail ?? `HTTP ${response.status}`;
+    throw new ApiError(detail, response.status, isRetryableStatus(response.status));
+  }
+  return payload;
 }
 
 function detectPlatform(): 'android' | 'ios' | 'web' | 'unknown' {

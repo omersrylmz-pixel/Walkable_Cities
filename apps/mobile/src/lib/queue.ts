@@ -1,17 +1,28 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ApiError, postReport } from './api';
+import { addHistory } from './history';
 import { deletePreparedImage } from './media';
-import type { QueueItem } from './types';
+import type { LocalReport, QueueItem, WorkflowStatus } from './types';
 
 const STORAGE_KEY = 'yaya.report.queue.v1';
 const MAX_AUTO_ATTEMPTS = 8;
+
+export interface FlushSuccess {
+  clientReportId: string;
+  reportId: string;
+  trackingCode: string;
+  workflowStatus: WorkflowStatus;
+  statusLabel: string;
+  createdAt: string;
+}
 
 export interface FlushSummary {
   uploaded: number;
   pending: number;
   failed: number;
   skipped: number;
+  succeeded: FlushSuccess[];
 }
 
 export interface QueueStats {
@@ -167,7 +178,13 @@ export function flushQueue(): Promise<FlushSummary> {
 }
 
 async function runFlush(): Promise<FlushSummary> {
-  const summary: FlushSummary = { uploaded: 0, pending: 0, failed: 0, skipped: 0 };
+  const summary: FlushSummary = {
+    uploaded: 0,
+    pending: 0,
+    failed: 0,
+    skipped: 0,
+    succeeded: [],
+  };
   const snapshot = await loadQueue();
 
   for (const snapshotItem of snapshot) {
@@ -188,9 +205,33 @@ async function runFlush(): Promise<FlushSummary> {
     await updateItem(current.clientReportId, { status: 'uploading', lastError: null });
 
     try {
-      await postReport(current);
+      const created = await postReport(current);
       await removeItem(current.clientReportId);
       summary.uploaded += 1;
+
+      const entry: LocalReport = {
+        clientReportId: current.clientReportId,
+        reportId: created.id,
+        trackingCode: created.trackingCode,
+        violationType: current.violationType,
+        capturedAt: current.capturedAt,
+        createdAt: created.createdAt,
+        status: created.workflowStatus,
+        statusLabel: created.statusLabel,
+        areaLabel: areaFromAddress(current.addressText),
+        description: current.description,
+        updatedAt: new Date().toISOString(),
+      };
+      await addHistory(entry);
+
+      summary.succeeded.push({
+        clientReportId: current.clientReportId,
+        reportId: created.id,
+        trackingCode: created.trackingCode,
+        workflowStatus: created.workflowStatus,
+        statusLabel: created.statusLabel,
+        createdAt: created.createdAt,
+      });
     } catch (error) {
       const apiError = error instanceof ApiError ? error : null;
       const attempts = current.attempts + 1;
@@ -221,10 +262,14 @@ function normalize(raw: unknown): QueueItem[] {
     return [];
   }
 
-  return raw.filter(isQueueItem).map((item) =>
+  return raw.filter(isQueueItem).map((item) => ({
+    ...item,
     // Uygulama gönderim sırasında kapandıysa "uploading" durumu takılı kalır.
-    item.status === 'uploading' ? { ...item, status: 'pending' } : item,
-  );
+    status: item.status === 'uploading' ? 'pending' : item.status,
+    // Eski kayıtlarda bu alanlar yoktu.
+    gpsSource: item.gpsSource ?? 'device',
+    addressText: item.addressText ?? null,
+  }));
 }
 
 function isQueueItem(value: unknown): value is QueueItem {
@@ -246,4 +291,16 @@ function isQueueItem(value: unknown): value is QueueItem {
 async function persist(items: QueueItem[]): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   emit();
+}
+
+/** "Caferağa Mah., Kadıköy" -> "Kadıköy" (kamuya açık yaklaşık bölge). */
+function areaFromAddress(addressText: string | null): string | null {
+  if (!addressText) {
+    return null;
+  }
+  const parts = addressText
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  return parts[1] ?? parts[0] ?? null;
 }

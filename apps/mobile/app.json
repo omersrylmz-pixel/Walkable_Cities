@@ -13,7 +13,11 @@
     },
     "android": {
       "package": "com.yaya.ihlal",
-      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -34,7 +38,8 @@
         {
           "locationWhenInUsePermission": "İhbar konumunu doğrulamak için konumunuza erişim gerekiyor."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": false

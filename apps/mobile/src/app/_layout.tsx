@@ -6,10 +6,11 @@ import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { flushQueue } from '@/lib/queue';
+import { colors } from '@/theme';
 
 export default function RootLayout() {
   useEffect(() => {
-    // Açılışta ve bağlantı geldiğinde bekleyen ihbarları gönder.
+    // Açılışta ve bağlantı geldiğinde bekleyen taslakları gönder.
     void flushQueue();
 
     const unsubscribeNet = NetInfo.addEventListener((state) => {
@@ -18,8 +19,6 @@ export default function RootLayout() {
       }
     });
 
-    // Uygulama arka plandan döndüğünde de dene; kullanıcı kuyruğu elle
-    // göndermek zorunda kalmasın.
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         void flushQueue();
@@ -34,17 +33,24 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: '#0f172a' },
-          headerTintColor: '#f8fafc',
-          headerTitleStyle: { fontWeight: '600' },
-          contentStyle: { backgroundColor: '#0b1220' },
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.ink,
+          headerTitleStyle: { fontWeight: '700' },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.bg },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Yaya İhlal Bildir' }} />
-        <Stack.Screen name="queue" options={{ title: 'Gönderim Kuyruğu' }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="report"
+          options={{ presentation: 'fullScreenModal', headerShown: false }}
+        />
+        <Stack.Screen name="report-detail" options={{ title: 'İhbar detayı' }} />
+        <Stack.Screen name="drafts" options={{ title: 'Taslaklar' }} />
+        <Stack.Screen name="track" options={{ title: 'Takip kodu' }} />
       </Stack>
     </SafeAreaProvider>
   );

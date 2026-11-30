@@ -2,13 +2,16 @@ import { ArrowLeft, ExternalLink, ImageOff, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { CitizenTimeline } from '@/components/reports/citizen-timeline';
 import { StatusBadge } from '@/components/reports/status-badge';
+import { WorkflowBadge } from '@/components/reports/workflow-badge';
+import { WorkflowForm } from '@/components/reports/workflow-form';
 import { ApiErrorPanel } from '@/components/ui/api-error-panel';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
-import { ApiError, getAudit, getMeta, getReport } from '@/lib/api-client';
+import { ApiError, getAudit, getMeta, getReport, listReportEvents } from '@/lib/api-client';
 import { DEV_USERS } from '@/lib/auth/dev-users';
 import { canReview, canViewOriginal } from '@/lib/auth/roles';
 import { requireUser } from '@/lib/auth/server';
@@ -77,18 +80,28 @@ function metadataRows(report: ReportDto): Array<{ label: string; value: string }
 
 export default async function ReportDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser('/reports');
   const { id } = await params;
+  const sp = await searchParams;
+  const ok = (Array.isArray(sp.ok) ? sp.ok[0] : sp.ok) === '1';
 
   let report: Awaited<ReturnType<typeof getReport>>;
   let audit: Awaited<ReturnType<typeof getAudit>>;
   let meta: Awaited<ReturnType<typeof getMeta>>;
+  let events: Awaited<ReturnType<typeof listReportEvents>>;
 
   try {
-    [report, audit, meta] = await Promise.all([getReport(id), getAudit(id, { limit: 50 }), getMeta()]);
+    [report, audit, meta, events] = await Promise.all([
+      getReport(id),
+      getAudit(id, { limit: 50 }),
+      getMeta(),
+      listReportEvents(id),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     return (
@@ -126,6 +139,15 @@ export default async function ReportDetailPage({
           </div>
         }
       />
+
+      {ok ? (
+        <div
+          role="status"
+          className="mb-4 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950"
+        >
+          Operasyon durumu güncellendi. Vatandaş takip kodunda yeni durumu ve notu görür.
+        </div>
+      ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Card>
@@ -197,9 +219,24 @@ export default async function ReportDetailPage({
               <CardDescription>Salt okunur görünüm; karar değiştirilemez</CardDescription>
             </CardHeader>
             <CardContent>
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2">
+                <span className="text-xs text-muted-foreground">Vatandaş takip kodu</span>
+                <code className="rounded bg-background px-2 py-0.5 text-sm font-semibold tracking-wide">
+                  {report.trackingCode}
+                </code>
+                <WorkflowBadge status={report.workflowStatus} />
+              </div>
               <dl className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <dt className="text-muted-foreground">Durum</dt>
+                  <dt className="text-muted-foreground">Operasyon durumu</dt>
+                  <dd className="mt-1 font-medium">{report.statusLabel}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Sorumlu birim</dt>
+                  <dd className="mt-1 font-medium">{report.assignedUnit ?? 'Atanmadı'}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">AI durumu</dt>
                   <dd className="mt-1">
                     <StatusBadge status={report.status} />
                   </dd>
@@ -221,6 +258,14 @@ export default async function ReportDetailPage({
                   <dd className="mt-1 font-semibold tabular-nums">{report.severity ?? '—'}</dd>
                 </div>
                 <div>
+                  <dt className="text-muted-foreground">Bölge</dt>
+                  <dd className="mt-1">{report.areaLabel ?? report.addressText ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">SLA</dt>
+                  <dd className="mt-1">{report.slaDueAt ? formatDateTime(report.slaDueAt) : '—'}</dd>
+                </div>
+                <div>
                   <dt className="text-muted-foreground">Eşikler</dt>
                   <dd className="mt-1 tabular-nums">
                     {meta.thresholds.manualReview.toFixed(2)} – {meta.thresholds.autoAccept.toFixed(2)}
@@ -235,8 +280,9 @@ export default async function ReportDetailPage({
                   <dd className="mt-1">{report.description ?? '—'}</dd>
                 </div>
                 <div className="col-span-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                  Alındı: {formatDateTime(report.receivedAt)} · Saklama bitişi:{' '}
-                  {formatDateTime(report.retentionExpiresAt)}
+                  Alındı: {formatDateTime(report.receivedAt)}
+                  {report.resolvedAt ? ` · Çözüldü: ${formatDateTime(report.resolvedAt)}` : ''} ·
+                  Saklama bitişi: {formatDateTime(report.retentionExpiresAt)}
                 </div>
               </dl>
             </CardContent>
@@ -260,6 +306,38 @@ export default async function ReportDetailPage({
           </Card>
         </div>
       </div>
+
+      {reviewer ? (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Operasyon aksiyonu</CardTitle>
+            <CardDescription>
+              Durumu ilerletin; vatandaş takip kodunda anında görür. Not ve birim seçimi
+              vatandaş katmanına yansır.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <WorkflowForm
+              reportId={report.id}
+              currentStatus={report.workflowStatus}
+              currentUnit={report.assignedUnit}
+              redirectTo={`/reports/${report.id}`}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Vatandaş zaman çizelgesi</CardTitle>
+          <CardDescription>
+            {events.length} olay · yeşil işaretliler vatandaşa görünür, iç notlar yalnızca personel içindir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CitizenTimeline events={events} />
+        </CardContent>
+      </Card>
 
       <Card className="mt-6">
         <CardHeader className="flex-row items-start justify-between gap-3">

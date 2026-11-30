@@ -2,13 +2,16 @@ import { ArrowLeft, ExternalLink, ImageOff, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { CitizenTimeline } from '@/components/reports/citizen-timeline';
 import { StatusBadge } from '@/components/reports/status-badge';
+import { WorkflowBadge } from '@/components/reports/workflow-badge';
+import { WorkflowForm } from '@/components/reports/workflow-form';
 import { ApiErrorPanel } from '@/components/ui/api-error-panel';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
-import { ApiError, getAudit, getMeta, getReport } from '@/lib/api-client';
+import { ApiError, getAudit, getMeta, getReport, listReportEvents } from '@/lib/api-client';
 import { DEV_USERS } from '@/lib/auth/dev-users';
 import { canViewOriginal } from '@/lib/auth/roles';
 import { requireReviewer } from '@/lib/auth/server';
@@ -97,9 +100,15 @@ export default async function ReviewDetailPage({
   let report: Awaited<ReturnType<typeof getReport>>;
   let audit: Awaited<ReturnType<typeof getAudit>>;
   let meta: Awaited<ReturnType<typeof getMeta>>;
+  let events: Awaited<ReturnType<typeof listReportEvents>>;
 
   try {
-    [report, audit, meta] = await Promise.all([getReport(id), getAudit(id, { limit: 50 }), getMeta()]);
+    [report, audit, meta, events] = await Promise.all([
+      getReport(id),
+      getAudit(id, { limit: 50 }),
+      getMeta(),
+      listReportEvents(id),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     return (
@@ -134,7 +143,7 @@ export default async function ReviewDetailPage({
 
       {success ? (
         <div role="status" className="mb-6 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-          Karar kaydedildi ve denetim kaydına yazıldı.
+          İşlem kaydedildi. Vatandaş takip kodunda güncel durumu görür.
         </div>
       ) : null}
 
@@ -225,12 +234,23 @@ export default async function ReviewDetailPage({
               <CardDescription>Yapay zekâ ve kural tabanlı sonuçlar</CardDescription>
             </CardHeader>
             <CardContent>
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2">
+                <span className="text-xs text-muted-foreground">Vatandaş takip kodu</span>
+                <code className="rounded bg-background px-2 py-0.5 text-sm font-semibold tracking-wide">
+                  {report.trackingCode}
+                </code>
+                <WorkflowBadge status={report.workflowStatus} />
+              </div>
               <dl className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <dt className="text-muted-foreground">Durum</dt>
+                  <dt className="text-muted-foreground">AI durumu</dt>
                   <dd className="mt-1">
                     <StatusBadge status={report.status} />
                   </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Sorumlu birim</dt>
+                  <dd className="mt-1 font-medium">{report.assignedUnit ?? 'Atanmadı'}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Karar</dt>
@@ -293,6 +313,24 @@ export default async function ReviewDetailPage({
 
           <Card>
             <CardHeader>
+              <CardTitle>Operasyon aksiyonu</CardTitle>
+              <CardDescription>
+                Ekibe atayın, çalışmayı başlatın veya çözüldü işaretleyin. Vatandaş takip
+                kodunda anında görür.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <WorkflowForm
+                reportId={report.id}
+                currentStatus={report.workflowStatus}
+                currentUnit={report.assignedUnit}
+                redirectTo={`/review/${report.id}`}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle>Karar</CardTitle>
               <CardDescription>
                 Karar, gerekçesi ve kullanıcı bilgisi değiştirilemez denetim kaydına yazılır.
@@ -304,6 +342,18 @@ export default async function ReviewDetailPage({
           </Card>
         </div>
       </div>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Vatandaş zaman çizelgesi</CardTitle>
+          <CardDescription>
+            {events.length} olay · yeşil işaretliler vatandaşa görünür, iç notlar yalnızca personel içindir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CitizenTimeline events={events} />
+        </CardContent>
+      </Card>
 
       <Card className="mt-6">
         <CardHeader className="flex-row items-start justify-between gap-3">

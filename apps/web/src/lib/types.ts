@@ -38,6 +38,32 @@ export type MediaKind = 'original' | 'anonymized' | 'thumbnail';
 export type GpsSource = 'device' | 'exif' | 'manual';
 export type ListSort = 'recent' | 'score';
 
+/**
+ * Sahadaki operasyon durumu. AI inceleme durumundan (`ReportStatus`) ayrıdır:
+ * `auto_approved` ihbarın geçerli olduğunu söyler, çözüldüğünü değil.
+ */
+export const WORKFLOW_STATUSES = [
+  'received',
+  'under_review',
+  'assigned',
+  'in_progress',
+  'resolved',
+  'closed',
+  'duplicate',
+] as const;
+export type WorkflowStatus = (typeof WORKFLOW_STATUSES)[number];
+
+/** Vatandaşın gördüğü sade durum etiketleri (API ile aynı). */
+export const WORKFLOW_STATUS_LABELS: Record<WorkflowStatus, string> = {
+  received: 'Alındı',
+  under_review: 'İnceleniyor',
+  assigned: 'Ekibe atandı',
+  in_progress: 'Çalışma başladı',
+  resolved: 'Çözüldü',
+  closed: 'Kapatıldı',
+  duplicate: 'Birleştirildi',
+};
+
 export interface ReportImageDto {
   id: string;
   kind: MediaKind;
@@ -54,6 +80,12 @@ export interface ReportImageDto {
 export interface ReportDto {
   id: string;
   clientReportId: string;
+  /** Vatandaşa verilen takip kodu (`YY-XXXXXX`). */
+  trackingCode: string;
+  /** Sahadaki operasyon durumu (vatandaşın gördüğü katman). */
+  workflowStatus: WorkflowStatus;
+  /** Vatandaşa gösterilen sade durum etiketi. */
+  statusLabel: string;
   violationType: ViolationType;
   violationLabel: string | null;
   status: ReportStatus;
@@ -69,6 +101,18 @@ export interface ReportDto {
     accuracyM: number | null;
     source: GpsSource;
   };
+  addressText: string | null;
+  /** Kamuya açık bölge etiketi (mahalle/ilçe). */
+  areaLabel: string | null;
+  /** Atanan saha birimi. */
+  assignedUnit: string | null;
+  /** Operasyon SLA bitiş zamanı. */
+  slaDueAt: string | null;
+  /** Çözüm zamanı. */
+  resolvedAt: string | null;
+  /** Vatandaş haritasında görünürlük. */
+  publicVisibility: boolean;
+  source: string;
   h3: {
     cell: string | null;
     resolution: number;
@@ -90,6 +134,31 @@ export interface ReportSummaryDto extends Omit<ReportDto, 'images'> {
   imageCount: number;
 }
 
+/** Panel zaman çizelgesi olayı; iç notlar ve aktör bilgisi dahil. */
+export interface StaffTimelineEvent {
+  id: string;
+  eventType: string;
+  fromStatus: WorkflowStatus | null;
+  toStatus: WorkflowStatus | null;
+  actorType: string;
+  actorId: string | null;
+  publicNote: string | null;
+  internalNote: string | null;
+  visibleToCitizen: boolean;
+  createdAt: string;
+}
+
+/** Panelden gönderilen operasyon aksiyonu. */
+export interface WorkflowActionInput {
+  status: WorkflowStatus;
+  assignedUnit?: string | null;
+  note?: string | null;
+  internalNote?: string | null;
+  slaHours?: number | null;
+  actorId: string;
+  actorName: string;
+}
+
 export interface ViolationTypeMeta {
   code: ViolationType;
   labelTr: string;
@@ -109,6 +178,10 @@ export interface ThresholdSnapshot extends DecisionThresholds {
 export interface ListReportsQuery {
   status?: ReportStatus;
   violationType?: ViolationType;
+  /** Sahadaki operasyon durumu. */
+  workflowStatus?: WorkflowStatus;
+  /** Takip kodu, parçası veya ihbar kimliği. */
+  search?: string;
   sort?: ListSort;
   minScore?: number;
   maxScore?: number;

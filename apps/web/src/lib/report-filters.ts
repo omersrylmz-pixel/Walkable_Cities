@@ -1,15 +1,20 @@
 import {
   REPORT_STATUSES,
   VIOLATION_TYPES,
+  WORKFLOW_STATUSES,
   type ListSort,
   type ReportStatus,
   type ViolationType,
+  type WorkflowStatus,
 } from './types';
 
 /** Sayfa ve CSV dışa aktarma tarafından paylaşılan ihbar filtreleri. */
 export interface ReportFilters {
   status?: ReportStatus;
   violationType?: ViolationType;
+  workflowStatus?: WorkflowStatus;
+  /** Takip kodu, parçası veya ihbar kimliği. */
+  search?: string;
   sort: ListSort;
   minScore?: number;
   maxScore?: number;
@@ -35,6 +40,19 @@ export function pickSort(value: string | undefined): ListSort {
   return value === 'score' ? 'score' : 'recent';
 }
 
+export function pickWorkflowStatus(value: string | undefined): WorkflowStatus | undefined {
+  return value && (WORKFLOW_STATUSES as readonly string[]).includes(value)
+    ? (value as WorkflowStatus)
+    : undefined;
+}
+
+/** Arama metnini API sınırlarına sığdırır; çok kısa girdiler yok sayılır. */
+export function pickSearch(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed.length < 2) return undefined;
+  return trimmed.slice(0, 40);
+}
+
 export function pickScore(value: string | undefined): number | undefined {
   if (!value) return undefined;
   const parsed = Number(value.replace(',', '.'));
@@ -57,6 +75,8 @@ export function parseReportFilters(get: (key: string) => string | undefined): Re
   return {
     status: pickStatus(get('status')),
     violationType: pickViolation(get('violationType')),
+    workflowStatus: pickWorkflowStatus(get('workflowStatus')),
+    search: pickSearch(get('search')),
     sort: pickSort(get('sort')),
     minScore: pickScore(get('minScore')),
     maxScore: pickScore(get('maxScore')),

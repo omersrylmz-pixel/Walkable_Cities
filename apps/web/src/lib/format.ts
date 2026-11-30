@@ -1,4 +1,6 @@
-import type { DecisionOutcome, ReportStatus, ViolationType } from './types';
+import type { DecisionOutcome, ReportStatus, ViolationType, WorkflowStatus } from './types';
+
+export { WORKFLOW_STATUS_LABELS } from './types';
 
 const dateFormatter = new Intl.DateTimeFormat('tr-TR', {
   dateStyle: 'medium',
@@ -95,6 +97,25 @@ export function statusTone(
     case 'processing':
     case 'queued':
       return 'info';
+    default:
+      return 'outline';
+  }
+}
+
+export function workflowStatusTone(
+  status: WorkflowStatus,
+): 'default' | 'success' | 'warning' | 'danger' | 'info' | 'outline' {
+  switch (status) {
+    case 'resolved':
+      return 'success';
+    case 'assigned':
+    case 'in_progress':
+      return 'info';
+    case 'under_review':
+      return 'warning';
+    case 'closed':
+    case 'duplicate':
+      return 'danger';
     default:
       return 'outline';
   }

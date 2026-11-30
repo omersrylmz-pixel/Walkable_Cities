@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { StatusBadge } from '@/components/reports/status-badge';
+import { WorkflowBadge } from '@/components/reports/workflow-badge';
 import { ApiErrorPanel } from '@/components/ui/api-error-panel';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { requireUser } from '@/lib/auth/server';
 import {
   STATUS_LABELS,
   VIOLATION_LABELS,
+  WORKFLOW_STATUS_LABELS,
   formatDateTime,
   formatNumber,
   formatScore,
@@ -26,6 +28,7 @@ import { firstParam, parseReportFilters, pickOffset } from '@/lib/report-filters
 import {
   REPORT_STATUSES,
   VIOLATION_TYPES,
+  WORKFLOW_STATUSES,
 } from '@/lib/types';
 
 export const metadata = { title: 'İhbarlar' };
@@ -42,13 +45,24 @@ export default async function ReportsPage({
   const params = await searchParams;
 
   const getParam = (key: string): string | undefined => firstParam(params[key]);
-  const { status, violationType, sort, minScore, maxScore } = parseReportFilters(getParam);
+  const { status, violationType, workflowStatus, search, sort, minScore, maxScore } =
+    parseReportFilters(getParam);
   const offset = pickOffset(getParam('offset'));
   const limit = 20;
 
   let result: Awaited<ReturnType<typeof listReports>>;
   try {
-    result = await listReports({ status, violationType, sort, minScore, maxScore, limit, offset });
+    result = await listReports({
+      status,
+      violationType,
+      workflowStatus,
+      search,
+      sort,
+      minScore,
+      maxScore,
+      limit,
+      offset,
+    });
   } catch (error) {
     return (
       <>
@@ -61,12 +75,21 @@ export default async function ReportsPage({
   const queryParams: Record<string, string | undefined> = {
     status,
     violationType,
+    workflowStatus,
+    search,
     sort: sort === 'recent' ? undefined : sort,
     minScore: minScore?.toString(),
     maxScore: maxScore?.toString(),
   };
 
-  const hasFilters = Boolean(status || violationType || minScore !== undefined || maxScore !== undefined);
+  const hasFilters = Boolean(
+    status ||
+      violationType ||
+      workflowStatus ||
+      search ||
+      minScore !== undefined ||
+      maxScore !== undefined,
+  );
   const reviewer = canReview(user.role);
 
   const exportQuery = new URLSearchParams();
@@ -88,9 +111,39 @@ export default async function ReportsPage({
           <CardDescription>Seçimler adres çubuğuna yansır; bağlantı paylaşılabilir.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form method="get" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <form method="get" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="space-y-2 sm:col-span-2 xl:col-span-3">
+              <Label htmlFor="search">Takip kodu veya ihbar no</Label>
+              <Input
+                id="search"
+                name="search"
+                defaultValue={search ?? ''}
+                placeholder="YY-7K3M9Q veya ihbar kimliğinin ilk karakterleri"
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                Vatandaşın ekranındaki takip kodunu girin; büyük/küçük harf ve tire fark etmez.
+              </p>
+            </div>
+
             <div className="space-y-2">
-              <Label htmlFor="status">Durum</Label>
+              <Label htmlFor="workflowStatus">Operasyon durumu</Label>
+              <Select
+                id="workflowStatus"
+                name="workflowStatus"
+                defaultValue={workflowStatus ?? ''}
+              >
+                <option value="">Tümü</option>
+                {WORKFLOW_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {WORKFLOW_STATUS_LABELS[value]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="status">AI durumu</Label>
               <Select id="status" name="status" defaultValue={status ?? ''}>
                 <option value="">Tümü</option>
                 {REPORT_STATUSES.map((value) => (
@@ -151,7 +204,7 @@ export default async function ReportsPage({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-5">
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-4">
               <button type="submit" className={buttonVariants({ size: 'sm' })}>
                 Filtrele
               </button>
@@ -194,12 +247,13 @@ export default async function ReportsPage({
               <caption className="sr-only">İhbar listesi</caption>
               <thead>
                 <tr>
+                  <th scope="col">Takip kodu</th>
                   <th scope="col">İhlal türü</th>
-                  <th scope="col" className="hidden md:table-cell">Konum (H3)</th>
-                  <th scope="col">Durum</th>
-                  <th scope="col">Skor</th>
-                  <th scope="col" className="hidden sm:table-cell">Görsel</th>
-                  <th scope="col">Yakalandı</th>
+                  <th scope="col">Operasyon durumu</th>
+                  <th scope="col" className="hidden lg:table-cell">Sorumlu birim</th>
+                  <th scope="col" className="hidden md:table-cell">AI durumu</th>
+                  <th scope="col" className="hidden sm:table-cell">Skor</th>
+                  <th scope="col" className="hidden xl:table-cell">Yakalandı</th>
                   <th scope="col" className="text-right">İşlem</th>
                 </tr>
               </thead>
@@ -207,35 +261,58 @@ export default async function ReportsPage({
                 {result.items.map((report) => (
                   <tr key={report.id}>
                     <td>
+                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold tracking-wide">
+                        {report.trackingCode}
+                      </code>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {report.areaLabel ?? report.addressText ?? '—'}
+                      </span>
+                    </td>
+                    <td>
                       <span className="font-medium">{VIOLATION_LABELS[report.violationType]}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">
                         {report.description ? `${report.description.slice(0, 80)}${report.description.length > 80 ? '…' : ''}` : '—'}
                       </span>
                     </td>
+                    <td>
+                      <WorkflowBadge status={report.workflowStatus} />
+                      {report.slaDueAt ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          SLA: {formatDateTime(report.slaDueAt)}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="hidden lg:table-cell text-muted-foreground">
+                      {report.assignedUnit ?? '—'}
+                    </td>
                     <td className="hidden md:table-cell">
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{report.h3.cell ?? 'yok'}</code>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {report.location.latitude.toFixed(5)}, {report.location.longitude.toFixed(5)}
+                      <StatusBadge status={report.status} />
+                      <span className="mt-1 block">
+                        <Badge variant="outline">{report.imageCount} görsel</Badge>
                       </span>
                     </td>
-                    <td>
-                      <StatusBadge status={report.status} />
+                    <td className="hidden sm:table-cell tabular-nums">
+                      {formatScore(report.confidenceScore)}
                     </td>
-                    <td className="tabular-nums">{formatScore(report.confidenceScore)}</td>
-                    <td className="hidden sm:table-cell">
-                      <Badge variant="outline">{report.imageCount}</Badge>
-                    </td>
-                    <td className="whitespace-nowrap text-muted-foreground">
+                    <td className="hidden xl:table-cell whitespace-nowrap text-muted-foreground">
                       {formatDateTime(report.capturedAt)}
                     </td>
                     {reviewer ? (
                       <td className="text-right">
-                        <Link
-                          href={`/review/${report.id}`}
-                          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                        >
-                          İncele
-                        </Link>
+                        <div className="flex justify-end gap-2">
+                          <Link
+                            href={`/reports/${report.id}`}
+                            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                          >
+                            Detay
+                          </Link>
+                          <Link
+                            href={`/review/${report.id}`}
+                            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                          >
+                            İncele
+                          </Link>
+                        </div>
                       </td>
                     ) : (
                       <td className="text-right">

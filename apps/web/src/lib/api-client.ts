@@ -17,10 +17,12 @@ import type {
   ReviewQueueQuery,
   ReviewQueueResponse,
   SettingsMutationResult,
+  StaffTimelineEvent,
   SystemAuditEntry,
   SystemAuditPage,
   SystemSettings,
   ViolationTypeMeta,
+  WorkflowActionInput,
 } from './types';
 
 /**
@@ -210,6 +212,8 @@ export async function listReports(
     `/v1/reports${toQuery({
       status: query.status,
       violationType: query.violationType,
+      workflowStatus: query.workflowStatus,
+      search: query.search,
       sort: query.sort,
       minScore: query.minScore,
       maxScore: query.maxScore,
@@ -224,6 +228,22 @@ export async function listReports(
 
 export async function getReport(id: string): Promise<ReportDto> {
   return request(`/v1/reports/${encodeURIComponent(id)}`);
+}
+
+/** Personel zaman çizelgesi (iç notlar dahil). */
+export async function listReportEvents(reportId: string): Promise<StaffTimelineEvent[]> {
+  return request(`/v1/reports/${encodeURIComponent(reportId)}/events`);
+}
+
+/** Operasyon durumunu ilerletir; vatandaş zaman çizelgesine yansır. */
+export async function advanceWorkflow(
+  reportId: string,
+  input: WorkflowActionInput,
+): Promise<ReportDto> {
+  return request(`/v1/reports/${encodeURIComponent(reportId)}/workflow`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
 }
 
 export async function getReviewQueue(query: ReviewQueueQuery = {}): Promise<ReviewQueueResponse> {

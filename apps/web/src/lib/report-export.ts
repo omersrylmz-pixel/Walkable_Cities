@@ -1,5 +1,5 @@
 import { toCsv, type CsvValue } from './csv';
-import { STATUS_LABELS, VIOLATION_LABELS, formatDateTime } from './format';
+import { STATUS_LABELS, VIOLATION_LABELS, WORKFLOW_STATUS_LABELS, formatDateTime } from './format';
 import type { ReportSummaryDto } from './types';
 
 /** Tek bir dışa aktarmada en fazla bu kadar kayıt indirilir. */
@@ -7,8 +7,12 @@ export const REPORT_EXPORT_MAX_ROWS = 5_000;
 
 export const REPORT_CSV_HEADERS = [
   'İhbar No',
+  'Takip kodu',
+  'Operasyon durumu',
+  'Sorumlu birim',
+  'Bölge',
   'İhlal türü',
-  'Durum',
+  'AI durumu',
   'Güven skoru',
   'Şiddet',
   'Enlem',
@@ -26,6 +30,10 @@ export const REPORT_CSV_HEADERS = [
 export function buildReportsCsv(items: readonly ReportSummaryDto[]): string {
   const rows: CsvValue[][] = items.map((report) => [
     report.id,
+    report.trackingCode,
+    WORKFLOW_STATUS_LABELS[report.workflowStatus],
+    report.assignedUnit,
+    report.areaLabel,
     VIOLATION_LABELS[report.violationType],
     STATUS_LABELS[report.status],
     report.confidenceScore,

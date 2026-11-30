@@ -6,6 +6,9 @@ import type { ReportSummaryDto } from './types';
 const report: ReportSummaryDto = {
   id: '3f5d1f9e-6f9f-4b3f-9d3b-6d1f9a2c4b7e',
   clientReportId: '8a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+  trackingCode: 'YY-7K3M9Q',
+  workflowStatus: 'resolved',
+  statusLabel: 'Çözüldü',
   violationType: 'kaldirim_isgali',
   violationLabel: 'Kaldırım İşgali',
   status: 'approved',
@@ -16,6 +19,13 @@ const report: ReportSummaryDto = {
   capturedAt: '2026-11-01T09:30:00.000Z',
   receivedAt: '2026-11-01T09:31:00.000Z',
   location: { latitude: 41.0082, longitude: 28.9784, accuracyM: 6, source: 'device' },
+  addressText: null,
+  areaLabel: 'Kadıköy',
+  assignedUnit: 'Fen İşleri Müdürlüğü',
+  slaDueAt: '2026-11-03T09:31:00.000Z',
+  resolvedAt: '2026-11-02T14:00:00.000Z',
+  publicVisibility: true,
+  source: 'mobile',
   h3: { cell: '8826a1c9d1fffff', resolution: 9 },
   modelVersion: 'heuristic-1',
   aiMetadata: null,
@@ -34,7 +44,7 @@ describe('İhbar CSV dışa aktarma', () => {
     const csv = buildReportsCsv([report]);
 
     expect(csv).toContain(REPORT_CSV_HEADERS.join(';'));
-    expect(csv).toContain('Kaldırım İşgali;Onaylandı;0.92');
+    expect(csv).toContain('YY-7K3M9Q;Çözüldü;Fen İşleri Müdürlüğü;Kadıköy;Kaldırım İşgali;Onaylandı;0.92');
     expect(csv).toContain(report.id);
   });
 

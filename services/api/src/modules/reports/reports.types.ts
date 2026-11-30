@@ -205,6 +205,13 @@ export type ListSort = (typeof LIST_SORTS)[number];
 export interface ListReportsQuery {
   status?: ReportStatus;
   violationType?: ViolationType;
+  /** Sahadaki operasyon durumu (vatandaşın gördüğü katman). */
+  workflowStatus?: WorkflowStatus;
+  /**
+   * Takip kodu, parçası veya müşteri kimliğiyle arama. Sunucu tarafında
+   * normalleştirilir (büyük harf, tiresiz).
+   */
+  search?: string;
   /** `score`: güven skoru azalan (inceleme kuyruğu); `recent`: yakalanma zamanı azalan. */
   sort?: ListSort;
   minScore?: number;
@@ -215,6 +222,36 @@ export interface ListReportsQuery {
   to?: string;
   limit: number;
   offset: number;
+}
+
+/** Personel görünümünde zaman çizelgesi olayı (iç notlar dahil). */
+export interface StaffTimelineEvent {
+  id: string;
+  eventType: string;
+  fromStatus: WorkflowStatus | null;
+  toStatus: WorkflowStatus | null;
+  actorType: string;
+  actorId: string | null;
+  publicNote: string | null;
+  internalNote: string | null;
+  visibleToCitizen: boolean;
+  createdAt: string;
+}
+
+/** Panelden yapılabilecek operasyon aksiyonu. */
+export interface WorkflowActionInput {
+  status: WorkflowStatus;
+  /** `assigned`/`in_progress` için sorumlu birim. */
+  assignedUnit?: string | null;
+  /** Vatandaşa gösterilecek not (çözüm açıklaması vb.). */
+  note?: string | null;
+  /** Yalnızca personel için iç not. */
+  internalNote?: string | null;
+  /** Atama anında hedef çözüm süresi (saat). */
+  slaHours?: number | null;
+  /** Denetim kaydı için işlemi yapan personel. */
+  actorId: string;
+  actorName: string;
 }
 
 export interface PaginatedReports {

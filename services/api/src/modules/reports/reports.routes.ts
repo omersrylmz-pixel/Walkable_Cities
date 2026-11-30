@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import { badRequest, unprocessable, unsupportedMedia } from '../../shared/errors.js';
-import { LIST_SORTS, REPORT_STATUSES, VIOLATION_TYPES } from './reports.types.js';
+import { LIST_SORTS, REPORT_STATUSES, VIOLATION_TYPES, WORKFLOW_STATUSES } from './reports.types.js';
 import type { ReportsService } from './reports.service.js';
 
 export interface ReportsRoutesOptions {
@@ -14,6 +14,8 @@ const MAX_METADATA_BYTES = 64 * 1024;
 const listQuerySchema = z.object({
   status: z.enum(REPORT_STATUSES).optional(),
   violationType: z.enum(VIOLATION_TYPES).optional(),
+  workflowStatus: z.enum(WORKFLOW_STATUSES).optional(),
+  search: z.string().trim().min(2).max(40).optional(),
   sort: z.enum(LIST_SORTS).default('recent'),
   minScore: z.coerce.number().min(0).max(1).optional(),
   maxScore: z.coerce.number().min(0).max(1).optional(),
@@ -21,6 +23,17 @@ const listQuerySchema = z.object({
   to: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
+});
+
+const workflowActionSchema = z.object({
+  status: z.enum(WORKFLOW_STATUSES),
+  assignedUnit: z.string().trim().max(120).nullish(),
+  note: z.string().trim().max(500).nullish(),
+  internalNote: z.string().trim().max(1000).nullish(),
+  slaHours: z.coerce.number().int().min(1).max(24 * 90).nullish(),
+  /** Panel oturumundaki personel; geliştirme modunda istemciden gelir. */
+  actorId: z.string().uuid(),
+  actorName: z.string().trim().min(1).max(120),
 });
 
 const paramsSchema = z.object({
@@ -216,6 +229,34 @@ export const reportsRoutes: FastifyPluginAsync<ReportsRoutesOptions> = async (ap
   app.get('/reports/:id', async (request) => {
     const params = parseParams(request.params, paramsSchema);
     const report = await opts.service.getReport(params.id);
+    return { data: report };
+  });
+
+  /** GET /v1/reports/:id/events — personel zaman çizelgesi (iç notlar dahil). */
+  app.get('/reports/:id/events', async (request) => {
+    const params = parseParams(request.params, paramsSchema);
+    const events = await opts.service.listStaffEvents(params.id);
+    return { data: events };
+  });
+
+  /**
+   * PATCH /v1/reports/:id/workflow — operasyon durumunu ilerletir.
+   * Vatandaş zaman çizelgesine aktör ve notla yazılır.
+   */
+  app.patch('/reports/:id/workflow', async (request) => {
+    const params = parseParams(request.params, paramsSchema);
+    const parsed = workflowActionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw unprocessable(
+        'Aksiyon gövdesi geçersiz',
+        parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.') || '(gövde)',
+          message: issue.message,
+        })),
+      );
+    }
+
+    const report = await opts.service.advanceWorkflow(params.id, parsed.data);
     return { data: report };
   });
 

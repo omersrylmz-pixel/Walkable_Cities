@@ -18,8 +18,10 @@ import type {
   ReportImageRecord,
   ReportStatus,
   ReportSummaryDto,
+  StaffTimelineEvent,
   ViolationType,
   ViolationTypeMeta,
+  WorkflowActionInput,
   WorkflowStatus,
 } from './reports.types.js';
 import { citizenStatusLabel } from './reports.types.js';
@@ -31,6 +33,11 @@ export interface ReportsRepository {
   list(query: ListReportsQuery): Promise<PaginatedReports>;
   listNearby(query: PublicNearbyQuery): Promise<PublicNearbyReportDto[]>;
   listPublicEvents(reportId: string): Promise<PublicTimelineEvent[]>;
+  listStaffEvents(reportId: string): Promise<StaffTimelineEvent[]>;
+  advanceWorkflow(
+    reportId: string,
+    input: WorkflowActionInput,
+  ): Promise<ReportDto | null>;
   create(input: NewReportInput): Promise<ReportDto>;
   findExactImageDuplicate(sha256: Buffer): Promise<ImageDuplicateMatch | null>;
   findNearDuplicate(input: {
@@ -211,6 +218,24 @@ export class PgReportsRepository implements ReportsRepository {
       conditions.push(`r.violation_type = $${params.length}::violation_type`);
     }
 
+    if (query.workflowStatus) {
+      params.push(query.workflowStatus);
+      conditions.push(`r.workflow_status = $${params.length}::workflow_status`);
+    }
+
+    if (query.search) {
+      // Takip kodu tiresiz/büyük harf, kimlik (UUID) ise küçük harf karşılaştırılır.
+      const compact = query.search.trim().replace(/\s|-/g, '');
+      params.push(compact.toUpperCase());
+      const codeParam = params.length;
+      params.push(compact.toLowerCase());
+      const idParam = params.length;
+      conditions.push(
+        `(upper(replace(r.tracking_code, '-', '')) LIKE $${codeParam} || '%'
+          OR r.id::text LIKE $${idParam} || '%')`,
+      );
+    }
+
     if (query.minScore !== undefined) {
       params.push(query.minScore);
       conditions.push(`r.confidence_score >= $${params.length}`);
@@ -357,6 +382,122 @@ export class PgReportsRepository implements ReportsRepository {
       at: row.created_at.toISOString(),
       note: row.public_note,
     }));
+  }
+
+  /** Panel zaman çizelgesi: iç notlar ve aktör bilgisi dahil tüm olaylar. */
+  async listStaffEvents(reportId: string): Promise<StaffTimelineEvent[]> {
+    const { rows } = await this.pool.query<{
+      id: string;
+      event_type: string;
+      from_status: WorkflowStatus | null;
+      to_status: WorkflowStatus | null;
+      actor_type: string;
+      actor_id: string | null;
+      public_note: string | null;
+      internal_note: string | null;
+      visible_to_citizen: boolean;
+      created_at: Date;
+    }>(
+      `SELECT id::text AS id, event_type, from_status, to_status, actor_type,
+              actor_id, public_note, internal_note, visible_to_citizen, created_at
+         FROM report_events
+        WHERE report_id = $1
+        ORDER BY created_at ASC, id ASC`,
+      [reportId],
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      eventType: row.event_type,
+      fromStatus: row.from_status,
+      toStatus: row.to_status,
+      actorType: row.actor_type,
+      actorId: row.actor_id,
+      publicNote: row.public_note,
+      internalNote: row.internal_note,
+      visibleToCitizen: row.visible_to_citizen,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  /**
+   * Panel aksiyonu: operasyon durumunu ilerletir ve vatandaş zaman
+   * çizelgesine aktör/notla yazar.
+   *
+   * Aktör bilgisi `SET LOCAL` ile transaction'a bağlanır; `0008` migration'ı
+   * tetikleyicide bu ayarları okur. Böylece bağlantı havuzunda sızıntı olmaz.
+   */
+  async advanceWorkflow(
+    reportId: string,
+    input: WorkflowActionInput,
+  ): Promise<ReportDto | null> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const current = await client.query<{
+        workflow_status: WorkflowStatus;
+        assigned_unit: string | null;
+      }>(
+        `SELECT workflow_status, assigned_unit FROM reports WHERE id = $1 FOR UPDATE`,
+        [reportId],
+      );
+
+      const row = current.rows[0];
+      if (!row) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      await client.query(`SELECT set_config('yaya.actor_type', $1, true)`, ['staff']);
+      await client.query(`SELECT set_config('yaya.actor_id', $1, true)`, [input.actorId]);
+      await client.query(`SELECT set_config('yaya.public_note', $1, true)`, [
+        input.note ?? '',
+      ]);
+
+      const unit =
+        input.assignedUnit === undefined ? row.assigned_unit : input.assignedUnit;
+
+      await client.query(
+        `UPDATE reports
+            SET workflow_status = $2::workflow_status,
+                assigned_unit = $3,
+                sla_due_at = CASE
+                    WHEN $4::int IS NULL THEN sla_due_at
+                    ELSE now() + ($4::int || ' hours')::interval
+                END,
+                resolved_at = CASE
+                    WHEN $2::workflow_status = 'resolved' THEN now()
+                    WHEN $2::workflow_status IN ('received', 'under_review', 'assigned', 'in_progress')
+                        THEN NULL
+                    ELSE resolved_at
+                END,
+                updated_at = now()
+          WHERE id = $1`,
+        [reportId, input.status, unit, input.slaHours ?? null],
+      );
+
+      // Tetikleyici durum değişimini yazdı; iç notu ayrı olay olarak ekle.
+      if (input.internalNote && input.internalNote.trim().length > 0) {
+        await client.query(
+          `INSERT INTO report_events (
+              report_id, event_type, from_status, to_status, actor_type, actor_id,
+              public_note, internal_note, visible_to_citizen
+           ) VALUES ($1, 'internal_note', NULL, NULL, 'staff', $2, NULL, $3, false)`,
+          [reportId, input.actorId, input.internalNote.trim()],
+        );
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return this.findById(reportId);
   }
 
   async create(input: NewReportInput): Promise<ReportDto> {

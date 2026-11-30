@@ -32,7 +32,25 @@ import type {
   PublicReportDto,
   ReportDto,
   ReportImageRecord,
+  StaffTimelineEvent,
+  WorkflowActionInput,
+  WorkflowStatus,
 } from './reports.types.js';
+import { citizenStatusLabel } from './reports.types.js';
+
+/**
+ * Panelde izin verilen operasyon durumu geçişleri.
+ * Aynı duruma tekrar geçiş (not eklemek için) her zaman serbesttir.
+ */
+const WORKFLOW_TRANSITIONS: Partial<Record<WorkflowStatus, WorkflowStatus[]>> = {
+  received: ['under_review', 'assigned', 'closed'],
+  under_review: ['assigned', 'closed'],
+  assigned: ['in_progress', 'resolved', 'closed'],
+  in_progress: ['resolved', 'closed'],
+  resolved: ['closed'],
+  closed: ['under_review', 'assigned'],
+  duplicate: [],
+};
 
 export interface CreateReportInput {
   metadata: unknown;
@@ -590,6 +608,65 @@ export class ReportsService {
 
   async listReports(query: ListReportsQuery): Promise<PaginatedReports> {
     return this.deps.repository.list(query);
+  }
+
+  /** Panel detay ekranı için zaman çizelgesi (iç notlar dahil). */
+  async listStaffEvents(reportId: string): Promise<StaffTimelineEvent[]> {
+    await this.getReport(reportId);
+    return this.deps.repository.listStaffEvents(reportId);
+  }
+
+  /**
+   * Panelden operasyon durumunu ilerletir.
+   *
+   * İzin verilen geçişler dışındaki istekler 422 ile reddedilir; böylece
+   * örneğin çözülmüş bir ihbar sessizce yeniden "Alındı"ya dönmez.
+   */
+  async advanceWorkflow(
+    reportId: string,
+    input: WorkflowActionInput,
+  ): Promise<ReportDto> {
+    const report = await this.getReport(reportId);
+
+    const current = report.workflowStatus;
+    const allowed = WORKFLOW_TRANSITIONS[current] ?? [];
+    if (input.status !== current && !allowed.includes(input.status)) {
+      throw unprocessable('Bu durum geçişine izin verilmiyor', [
+        {
+          path: 'status',
+          message: `"${citizenStatusLabel(current)}" durumundan "${citizenStatusLabel(
+            input.status,
+          )}" durumuna geçilemez.`,
+        },
+      ]);
+    }
+
+    const needsUnit = input.status === 'assigned' || input.status === 'in_progress';
+    const unit = input.assignedUnit?.trim() ?? report.assignedUnit;
+    if (needsUnit && !unit) {
+      throw unprocessable('Görevlendirme için birim gerekli', [
+        { path: 'assignedUnit', message: 'Sorumlu birim seçilmeli.' },
+      ]);
+    }
+
+    if (input.status === 'resolved' && !input.note?.trim()) {
+      throw unprocessable('Çözüm notu gerekli', [
+        {
+          path: 'note',
+          message: 'Vatandaşa gösterilecek kısa bir çözüm notu yazılmalı.',
+        },
+      ]);
+    }
+
+    const updated = await this.deps.repository.advanceWorkflow(reportId, {
+      ...input,
+      assignedUnit: unit ?? null,
+    });
+
+    if (!updated) {
+      throw notFound('İhbar bulunamadı');
+    }
+    return updated;
   }
 
   async getImage(

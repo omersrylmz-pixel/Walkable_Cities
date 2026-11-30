@@ -21,10 +21,37 @@ describe('İhbar filtreleri', () => {
     expect(filters).toEqual({
       status: 'approved',
       violationType: 'kaldirim_isgali',
+      workflowStatus: undefined,
+      search: undefined,
       sort: 'score',
       minScore: 0.75,
       maxScore: 1,
     });
+  });
+
+  it('operasyon durumu ve takip kodu aramasını ayrıştırır', () => {
+    const filters = parseReportFilters(
+      fromValues({
+        workflowStatus: 'assigned',
+        search: '  yy-7k3m9q  ',
+        sort: 'recent',
+      }),
+    );
+
+    expect(filters.workflowStatus).toBe('assigned');
+    expect(filters.search).toBe('yy-7k3m9q');
+  });
+
+  it('geçersiz operasyon durumunu ve çok kısa aramayı yok sayar', () => {
+    const filters = parseReportFilters(
+      fromValues({
+        workflowStatus: 'bilinmeyen',
+        search: 'y',
+      }),
+    );
+
+    expect(filters.workflowStatus).toBeUndefined();
+    expect(filters.search).toBeUndefined();
   });
 
   it('geçersiz değerleri yok sayar ve sıralamayı en yeniye çeker', () => {

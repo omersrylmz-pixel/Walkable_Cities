@@ -75,6 +75,7 @@ export default async function ReviewQueuePage({
   return (
     <>
       <PageHeader
+        eyebrow="İnceleme"
         title="İnceleme kuyruğu"
         description={`Otomatik karar bandına girmeyen (${band}) ihbarlar, güven skoruna göre yüksekten düşüğe sıralanır.`}
         actions={<Badge variant="warning">{queue.total} kayıt</Badge>}
@@ -155,7 +156,7 @@ export default async function ReviewQueuePage({
               const scorePercent = Math.round(score * 100);
               return (
                 <li key={report.id}>
-                  <Card className="flex h-full flex-col">
+                  <Card className="flex h-full flex-col transition-shadow duration-200 hover:shadow-float">
                     <CardHeader className="flex-1">
                       <div className="flex items-start justify-between gap-3">
                         <Badge variant="outline">{VIOLATION_LABELS[report.violationType]}</Badge>
@@ -176,12 +177,12 @@ export default async function ReviewQueuePage({
                           <span>Güven skoru</span>
                           <span className="tabular-nums">{formatPercent(score, 0)}</span>
                         </div>
-                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                          <div
-                            className="h-full rounded-full bg-amber-500"
-                            style={{ width: `${Math.min(100, Math.max(4, scorePercent))}%` }}
-                          />
-                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                        <div
+                          className="h-full rounded-full bg-amber-500"
+                          style={{ width: `${Math.min(100, Math.max(4, scorePercent))}%` }}
+                        />
+                      </div>
                       </div>
                       <dl className="grid grid-cols-2 gap-2 text-xs">
                         <div>

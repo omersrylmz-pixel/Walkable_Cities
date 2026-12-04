@@ -17,7 +17,7 @@ function StatusMessage({ state }: { state: SettingsState }) {
     return (
       <div
         role="alert"
-        className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
       >
         {state.error}
       </div>
@@ -27,7 +27,7 @@ function StatusMessage({ state }: { state: SettingsState }) {
     return (
       <div
         role="status"
-        className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-950"
+        className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900"
       >
         {state.success}
       </div>
@@ -88,7 +88,7 @@ export function ThresholdForm({ settings }: { settings: SystemSettings }) {
 
       <StatusMessage state={state} />
 
-      <Button type="submit" disabled={pending} size="sm">
+      <Button type="submit" disabled={pending} size="sm" variant="default">
         {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
         {pending ? 'Kaydediliyor…' : 'Eşikleri kaydet'}
       </Button>

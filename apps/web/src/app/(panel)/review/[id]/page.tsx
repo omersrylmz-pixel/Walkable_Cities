@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { CitizenTimeline } from '@/components/reports/citizen-timeline';
+import { ReportImage } from '@/components/reports/report-image';
 import { StatusBadge } from '@/components/reports/status-badge';
 import { WorkflowBadge } from '@/components/reports/workflow-badge';
 import { WorkflowForm } from '@/components/reports/workflow-form';
@@ -131,6 +132,7 @@ export default async function ReviewDetailPage({
   return (
     <>
       <PageHeader
+        eyebrow="Karar ekranı"
         title="İhbar incelemesi"
         description={`${VIOLATION_LABELS[report.violationType]} · ${formatDateTime(report.capturedAt)}`}
         actions={
@@ -142,7 +144,7 @@ export default async function ReviewDetailPage({
       />
 
       {success ? (
-        <div role="status" className="mb-6 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+        <div role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-card">
           İşlem kaydedildi. Vatandaş takip kodunda güncel durumu görür.
         </div>
       ) : null}
@@ -180,11 +182,9 @@ export default async function ReviewDetailPage({
           <CardContent className="space-y-3">
             {image ? (
               <figure className="space-y-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ReportImage
                   src={`/api/reports/${report.id}/images/${imageKind}`}
                   alt={`İhbar görseli (${view === 'original' ? 'orijinal' : 'anonimleştirilmiş'})`}
-                  className="max-h-[520px] w-full rounded-md border border-border bg-muted object-contain"
                 />
                 <figcaption className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <Badge variant={view === 'original' ? 'danger' : 'success'}>
@@ -234,9 +234,9 @@ export default async function ReviewDetailPage({
               <CardDescription>Yapay zekâ ve kural tabanlı sonuçlar</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2">
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5">
                 <span className="text-xs text-muted-foreground">Vatandaş takip kodu</span>
-                <code className="rounded bg-background px-2 py-0.5 text-sm font-semibold tracking-wide">
+                <code className="rounded-lg border border-border/70 bg-background px-2 py-0.5 font-mono text-sm font-semibold tracking-wide">
                   {report.trackingCode}
                 </code>
                 <WorkflowBadge status={report.workflowStatus} />
@@ -278,15 +278,20 @@ export default async function ReviewDetailPage({
                   <dt className="text-muted-foreground">Kuyruk yaşı</dt>
                   <dd className="mt-1">{formatAge(report.capturedAt)}</dd>
                 </div>
-                <div className="col-span-2">
+                <div>
                   <dt className="text-muted-foreground">Skor kaynağı</dt>
                   <dd className="mt-1">
                     <span className="font-medium">{report.modelVersion ?? '—'}</span>
-                    <span className="ml-2 text-muted-foreground">· {ai.source}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {ai.detections} · {ai.reasons}
-                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{ai.source}</span>
                   </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Tespitler</dt>
+                  <dd className="mt-1 text-muted-foreground">{ai.detections}</dd>
+                </div>
+                <div className="col-span-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-muted-foreground">Gerekçeler</dt>
+                  <dd className="mt-1 text-[13px] leading-relaxed">{ai.reasons}</dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-muted-foreground">Açıklama</dt>
@@ -303,7 +308,7 @@ export default async function ReviewDetailPage({
                     </dd>
                   </div>
                 ) : null}
-                <div className="col-span-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                <div className="col-span-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                   Alındı: {formatDateTime(report.receivedAt)} · Saklama bitişi:{' '}
                   {formatDateTime(report.retentionExpiresAt)}
                 </div>

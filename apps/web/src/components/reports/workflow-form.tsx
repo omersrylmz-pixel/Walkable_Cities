@@ -39,7 +39,7 @@ export function WorkflowForm({
 
   if (targets.length === 0) {
     return (
-      <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+      <p className="rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground">
         Bu ihbar birleştirildiği için operasyon aksiyonu kapalıdır.
       </p>
     );
@@ -59,7 +59,7 @@ export function WorkflowForm({
       {state.error ? (
         <div
           role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
         >
           {state.error}
         </div>
@@ -71,7 +71,7 @@ export function WorkflowForm({
           {targets.map((value) => (
             <label
               key={value}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+              className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3.5 transition-all hover:border-foreground/20 hover:bg-muted/50 has-[:checked]:border-ink has-[:checked]:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30"
             >
               <input
                 type="radio"

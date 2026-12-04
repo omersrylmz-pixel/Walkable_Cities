@@ -179,6 +179,7 @@ export default async function MapPage({
   return (
     <>
       <PageHeader
+        eyebrow="Mekânsal analiz"
         title="Harita"
         description="Nokta kümeleme ve sunucu tarafında H3 yoğunluk görünümü. Filtreler API'de uygulanır."
         actions={

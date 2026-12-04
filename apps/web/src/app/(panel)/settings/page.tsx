@@ -66,6 +66,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader
+        eyebrow="Sistem yönetimi"
         title="Ayarlar"
         description="Karar eşikleri ve KVKK politikası yalnızca belediye yöneticisi tarafından değiştirilebilir; her değişiklik değiştirilemez denetim kaydına yazılır."
         actions={

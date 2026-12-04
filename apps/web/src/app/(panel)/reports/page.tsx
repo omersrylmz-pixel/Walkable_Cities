@@ -101,8 +101,14 @@ export default async function ReportsPage({
   return (
     <>
       <PageHeader
+        eyebrow="Operasyon"
         title="İhbarlar"
         description="Tür, durum ve güven skoruna göre filtreleyin. Görseller KVKK gereği yalnızca inceleme ekranında gösterilir."
+        actions={
+          <Badge variant="outline" className="px-3 py-1 text-xs">
+            {formatNumber(result.pagination.total)} kayıt
+          </Badge>
+        }
       />
 
       <Card className="mb-6">
@@ -112,7 +118,7 @@ export default async function ReportsPage({
         </CardHeader>
         <CardContent>
           <form method="get" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="space-y-2 sm:col-span-2 xl:col-span-3">
+            <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="search">Takip kodu veya ihbar no</Label>
               <Input
                 id="search"
@@ -204,8 +210,7 @@ export default async function ReportsPage({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-4">
-              <button type="submit" className={buttonVariants({ size: 'sm' })}>
+            <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4 sm:col-span-2 xl:col-span-4">              <button type="submit" className={buttonVariants({ size: 'sm' })}>
                 Filtrele
               </button>
               {hasFilters ? (
@@ -242,7 +247,7 @@ export default async function ReportsPage({
         />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card shadow-card">
             <table className="data-table">
               <caption className="sr-only">İhbar listesi</caption>
               <thead>
@@ -261,7 +266,7 @@ export default async function ReportsPage({
                 {result.items.map((report) => (
                   <tr key={report.id}>
                     <td>
-                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold tracking-wide">
+                      <code className="rounded-md border border-border/70 bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide">
                         {report.trackingCode}
                       </code>
                       <span className="mt-1 block text-xs text-muted-foreground">

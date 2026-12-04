@@ -54,7 +54,10 @@ export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+export function navItemForPath(pathname: string): NavItem | undefined {
+  return NAV_ITEMS.find((item) => isActivePath(pathname, item.href));
+}
+
 export function pageTitle(pathname: string): string {
-  const match = NAV_ITEMS.find((item) => isActivePath(pathname, item.href));
-  return match?.label ?? 'Panel';
+  return navItemForPath(pathname)?.label ?? 'Panel';
 }

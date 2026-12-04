@@ -27,14 +27,14 @@ export function DecisionForm({
       <input type="hidden" name="reportId" value={reportId} />
 
       {alreadyDecided ? (
-        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
           Bu ihbar için daha önce manuel karar verilmiş. Kararı değiştirmek için aşağıdaki
           onay kutusunu işaretlemeniz gerekir.
         </div>
       ) : null}
 
       {state.error ? (
-        <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div role="alert" className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
           {state.error}
         </div>
       ) : null}
@@ -42,7 +42,7 @@ export function DecisionForm({
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Karar</legend>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3.5 transition-all hover:border-foreground/20 hover:bg-muted/50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30">
             <input
               type="radio"
               name="decision"
@@ -62,7 +62,7 @@ export function DecisionForm({
             </span>
           </label>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted has-[:checked]:border-red-500 has-[:checked]:bg-red-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3.5 transition-all hover:border-foreground/20 hover:bg-muted/50 has-[:checked]:border-red-500 has-[:checked]:bg-red-50/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30">
             <input
               type="radio"
               name="decision"

@@ -11,17 +11,19 @@ export function ApiErrorPanel({ error, title = 'Veriler alınamadı' }: { error:
   return (
     <div
       role="alert"
-      className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950"
+      className="rounded-2xl border border-amber-200 bg-amber-50/80 p-5 text-amber-950 shadow-card"
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+          <AlertTriangle aria-hidden="true" className="h-5 w-5" />
+        </span>
         <div className="space-y-2">
           <p className="font-semibold">{title}</p>
           <p className="text-sm">{message}</p>
           {isUnavailable ? (
             <p className="text-sm">
               API servisini başlatmak için proje kökünde{' '}
-              <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-xs">
+              <code className="rounded-md bg-amber-100 px-1.5 py-0.5 font-mono text-xs">
                 npm run stack:up
               </code>{' '}
               komutunu çalıştırın.

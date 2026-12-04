@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { CitizenTimeline } from '@/components/reports/citizen-timeline';
+import { ReportImage } from '@/components/reports/report-image';
 import { StatusBadge } from '@/components/reports/status-badge';
 import { WorkflowBadge } from '@/components/reports/workflow-badge';
 import { WorkflowForm } from '@/components/reports/workflow-form';
@@ -123,6 +124,7 @@ export default async function ReportDetailPage({
   return (
     <>
       <PageHeader
+        eyebrow="İhbar kaydı"
         title="İhbar detayı"
         description={`${VIOLATION_LABELS[report.violationType]} · ${formatDateTime(report.capturedAt)}`}
         actions={
@@ -143,7 +145,7 @@ export default async function ReportDetailPage({
       {ok ? (
         <div
           role="status"
-          className="mb-4 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950"
+          className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-card"
         >
           Operasyon durumu güncellendi. Vatandaş takip kodunda yeni durumu ve notu görür.
         </div>
@@ -167,11 +169,9 @@ export default async function ReportDetailPage({
           <CardContent className="space-y-3">
             {image ? (
               <figure className="space-y-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ReportImage
                   src={`/api/reports/${report.id}/images/${imageKind}`}
                   alt={`İhbar görseli (${imageKind === 'original' ? 'orijinal' : 'anonimleştirilmiş'})`}
-                  className="max-h-[520px] w-full rounded-md border border-border bg-muted object-contain"
                 />
                 <figcaption className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {image.blurApplied ? <Badge variant="outline">Bulanıklaştırma uygulandı</Badge> : null}
@@ -219,9 +219,9 @@ export default async function ReportDetailPage({
               <CardDescription>Salt okunur görünüm; karar değiştirilemez</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2">
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5">
                 <span className="text-xs text-muted-foreground">Vatandaş takip kodu</span>
-                <code className="rounded bg-background px-2 py-0.5 text-sm font-semibold tracking-wide">
+                <code className="rounded-lg border border-border/70 bg-background px-2 py-0.5 font-mono text-sm font-semibold tracking-wide">
                   {report.trackingCode}
                 </code>
                 <WorkflowBadge status={report.workflowStatus} />
@@ -229,7 +229,9 @@ export default async function ReportDetailPage({
               <dl className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <dt className="text-muted-foreground">Operasyon durumu</dt>
-                  <dd className="mt-1 font-medium">{report.statusLabel}</dd>
+                  <dd className="mt-1">
+                    <WorkflowBadge status={report.workflowStatus} />
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Sorumlu birim</dt>
@@ -279,7 +281,7 @@ export default async function ReportDetailPage({
                   <dt className="text-muted-foreground">Açıklama</dt>
                   <dd className="mt-1">{report.description ?? '—'}</dd>
                 </div>
-                <div className="col-span-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                <div className="col-span-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                   Alındı: {formatDateTime(report.receivedAt)}
                   {report.resolvedAt ? ` · Çözüldü: ${formatDateTime(report.resolvedAt)}` : ''} ·
                   Saklama bitişi: {formatDateTime(report.retentionExpiresAt)}
@@ -299,8 +301,7 @@ export default async function ReportDetailPage({
                   <div key={row.label} className="col-span-2 sm:col-span-1">
                     <dt className="text-muted-foreground">{row.label}</dt>
                     <dd className="mt-1 break-words">{row.value}</dd>
-                  </div>
-                ))}
+                  </div>                ))}
               </dl>
             </CardContent>
           </Card>

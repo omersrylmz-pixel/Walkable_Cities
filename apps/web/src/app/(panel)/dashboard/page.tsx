@@ -1,6 +1,7 @@
 import {
   Activity,
   AlarmClock,
+  ArrowUpRight,
   CheckCircle2,
   ClipboardList,
   FilePlus2,
@@ -122,8 +123,9 @@ export default async function DashboardPage({
   return (
     <>
       <PageHeader
+        eyebrow={`Genel bakış · ${ROLE_LABELS[user.role]}`}
         title={`Merhaba, ${user.name.split(' ')[0]}`}
-        description={`${ROLE_LABELS[user.role]} görünümü · özet göstergeler son 100 ihbar üzerinden hesaplanır; H3 yoğunluğu harita sayfasında sunucu tarafında hesaplanır.`}
+        description="Şehrin yaya alanı operasyonuna üst düzey bakış. Göstergeler son 100 ihbar üzerinden hesaplanır; H3 yoğunluğu harita sayfasında sunucu tarafında üretilir."
         actions={
           <div className="flex items-center gap-2">
             {admin ? (
@@ -140,7 +142,7 @@ export default async function DashboardPage({
       />
 
       {denied ? (
-        <div role="alert" className="mb-6 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="mb-6 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           Bu işlem için yetkiniz bulunmuyor. Rolünüz: <strong>{user.role}</strong>.
         </div>
       ) : null}
@@ -186,8 +188,12 @@ export default async function DashboardPage({
               <CardTitle>Son ihbarlar</CardTitle>
               <CardDescription>En güncel 5 kayıt</CardDescription>
             </div>
-            <Link href="/reports" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+            <Link
+              href="/reports"
+              className="inline-flex items-center gap-1 text-sm font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline"
+            >
               Tümünü gör
+              <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           </CardHeader>
           <CardContent>
@@ -253,7 +259,7 @@ export default async function DashboardPage({
                   {meta.thresholds.manualReview.toFixed(2)} – {meta.thresholds.autoAccept.toFixed(2)}
                 </span>
               </div>
-              <div className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+              <div className="rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                 {admin
                   ? 'Eşikleri değiştirmek için Ayarlar sayfasına gidin; her güncelleme denetim kaydına yazılır.'
                   : 'Eşikler belediye yöneticisi tarafından Ayarlar sayfasından güncellenir; değişiklikler denetim kaydına yazılır.'}
@@ -286,9 +292,9 @@ export default async function DashboardPage({
                         <span>{VIOLATION_LABELS[type]}</span>
                         <span className="tabular-nums text-muted-foreground">{count}</span>
                       </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                         <div
-                          className="h-full rounded-full bg-primary"
+                          className="h-full rounded-full bg-gradient-to-r from-ink to-ink/60"
                           style={{ width: `${Math.max(6, (count / maxTypeCount) * 100)}%` }}
                         />
                       </div>

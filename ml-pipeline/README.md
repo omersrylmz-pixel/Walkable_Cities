@@ -2,7 +2,47 @@
 
 Veri seti hazırlama, etiket dönüşümü/doğrulama, model eğitimi, değerlendirme ve ONNX export süreçleri.
 
-> **Faz 2 durumu:** COCO -> YOLO dönüştürücüsü, etiket doğrulama raporu, tespit/segmentasyon metrikleri ve ONNX export yardımcısı hazır ve test edildi. Gerçek veri seti, GPU ve eğitilmiş ağırlıklar olmadığı için **YOLO26 / RF-DETR eğitimi ve mAP/mIoU ölçümleri henüz çalıştırılmadı**; ilgili yol haritası maddeleri açık.
+> **Durum:** Gerçek veri setiyle YOLO11s dedektörü eğitildi ve ONNX'e aktarıldı
+> (`services/ai-service/models/detector.onnx`). Kaldırım maskesi için Cityscapes
+> ön eğitimli SegFormer kullanılıyor (`segmenter.onnx`). Ayrıntılar ve ölçülen
+> metrikler aşağıda **Eğitilmiş Modeller** bölümündedir.
+
+## Eğitilmiş Modeller
+
+### Dedektör — `vehicle_on_walkway`
+
+| Özellik | Değer |
+| --- | --- |
+| Mimari | YOLO11s (Ultralytics, COCO ön eğitimli) |
+| Veri seti | Kaggle `mheilandreicenita/illegal-parking-detection` (MIT) |
+| Görsel / kutu | 6.998 görsel / 20.619 kutu (train 6.344, val 423, test 231) |
+| Sınıf | Tek sınıf: `vehicle_on_walkway` (`motorcycle` + `car` birleştirildi) |
+| Eğitim | 60 epoch üst sınırı, imgsz 640, batch 16, RTX 4070; erken durma |
+| Doğrulama (val) | mAP50 0,919 · mAP50-95 0,677 · precision 0,846 · recall 0,889 |
+
+Dedektör, yalnızca ihlal içeren karelerle eğitildiği için tespit güveni
+birincil ihlal kanıtıdır (`SCORING_PROFILE=violation_detector`).
+
+### Segmenter — kaldırım maske
+
+| Özellik | Değer |
+| --- | --- |
+| Mimari | `nvidia/segformer-b0-finetuned-cityscapes-1024-1024` |
+| Eşleme | 19 Cityscapes sınıfı → 5 proje sınıfı |
+| Giriş | `pixel_values` `[batch,3,H,W]`, 0–1 RGB (normalizasyon grafik içinde) |
+| Çıkış | `logits` `[batch,5,H/4,W/4]` |
+
+**Örtme (occlusion) düzeltmesi:** Cityscapes pikseli görünen yüzeye göre
+etiketler; kaldırıma park etmiş araç kaldırım pikselini "car" olarak örter. Bu
+yüzden engel pikselleri, çevresinde anlamlı kaldırım bağlamı varsa
+(`sidewalk_ctx >= road_ctx` **ve** `sidewalk_ctx >= 0,12`) kaldırım sayılır.
+Kaldırım da yol da yoksa (ör. kapalı otopark) engel kaldırım sayılmaz.
+
+> **Bilinen sınır (alan farkı):** Cityscapes ile eğitilmiş segmenter, Batı dışı
+> kaldırım/döşeme yüzeylerini zaman zaman "yol" olarak sınıflar. Bu nedenle
+> skor füzyonunda segmenter konumu **sert bir kapı değildir**; ihlale özel
+> dedektörde tespit güveni baskındır. Kaldırım segmenter'ını kendi verisiyle
+> ince ayar yapmak yol haritasındadır.
 
 ## Görev Tanımı
 
@@ -39,7 +79,7 @@ Sınıf -> ihlal türü -> önem eşlemesi [`configs/label_map.yaml`](configs/la
 2. Etiketleme          -> CVAT / Label Studio export (COCO + YOLO + maskeler)
 3. Dönüştürme          -> src.datasets.coco_to_yolo
 4. Doğrulama           -> src.datasets.validate_labels (JSON rapor)
-5. Eğitim              -> YOLO26 / RF-DETR / segmentasyon (veri + GPU bekliyor)
+5. Eğitim              -> src.train.train_detector (YOLO11s) / src.export.segmenter_to_onnx
 6. Değerlendirme       -> src.evaluation.metrics (mAP50, mAP50-95, mIoU)
 7. Kalibrasyon         -> güven skoru (temperature scaling / isotonic)
 8. Export              -> src.export.to_onnx (opset 17+, ONNX Runtime doğrulama)
@@ -59,7 +99,51 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 ```
 
-`requirements.txt` yalnızca çekirdek yardımcıları (NumPy) kurar. Eğitim/export bağımlılıkları (`ultralytics`, `torch`, `onnx`, `onnxruntime`, `opencv-python-headless`) dosyada yorumlu olarak listelenmiştir; veri seti ve GPU ortamı hazır olduğunda etkinleştirin.
+`requirements.txt` yalnızca çekirdek yardımcıları (NumPy) kurar. Eğitim, veri seti hazırlama ve ONNX export için `requirements-train.txt` kullanılır:
+
+```bash
+# CUDA 12.4 tekerlekleri için önce torch
+.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+.venv\Scripts\python -m pip install -r requirements-train.txt
+.venv\Scripts\python -m pip install pytest  # testler için
+```
+
+## Eğitim ve Export Komutları
+
+```bash
+# 1) Ham YOLO veri setini proje şemasına indirge (tek sınıf)
+python -m src.datasets.prepare_detection_dataset \
+  --source data/raw/illegal-parking-detection/merged_ready \
+  --output data/processed/sidewalk_parking \
+  --override "car=0" --override "motorcycle=0"
+
+# 2) Dedektörü eğit
+python -m src.train.train_detector \
+  --data data/processed/sidewalk_parking/data.yaml \
+  --model yolo11s.pt --epochs 60 --imgsz 640 --batch 16 --device 0 \
+  --workers 4 --patience 15 --name sidewalk-parking-v1
+
+# 3) Eğitilen ağırlığı ONNX'e aktar
+python -m src.export.to_onnx \
+  --weights runs/detect/sidewalk-parking-v1/weights/best.pt \
+  --output ../services/ai-service/models/detector.onnx \
+  --imgsz 640 --opset 17 --dynamic --verify
+
+# 4) Kaldırım segmenter'ını üret (Cityscapes -> 5 sınıf)
+python -m src.export.segmenter_to_onnx \
+  --model nvidia/segformer-b0-finetuned-cityscapes-1024-1024 \
+  --output ../services/ai-service/models/segmenter.onnx \
+  --imgsz 512 --opset 17
+
+# 5) Servis adaptörüyle ONNX sözleşmesini doğrula (ai-service venv'i ile)
+../services/ai-service/.venv/Scripts/python -m tools.verify_onnx_contract \
+  --model ../services/ai-service/models/detector.onnx \
+  --classes ../services/ai-service/models/classes.json \
+  --images data/samples --output ../runs/verify
+```
+
+> Eğitim çıktıları (`runs/`, `data/`) git dışıdır; yalnızca son ONNX modeli ve
+> `classes.json` repoda tutulur.
 
 ## COCO -> YOLO Dönüşümü
 

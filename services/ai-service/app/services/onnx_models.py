@@ -133,7 +133,12 @@ class ModelRegistry:
 
     @property
     def backend(self) -> str:
-        return "onnx" if self.detector and self.segmenter else "heuristic"
+        # Dedektör yeterlidir: segmenter opsiyoneldir (yoksa sezgisel maske).
+        return "onnx" if self.detector else "heuristic"
+
+    @property
+    def segmentation_backend(self) -> str:
+        return "onnx" if self.segmenter else "heuristic"
 
     @property
     def ready(self) -> bool:
@@ -146,6 +151,8 @@ class ModelRegistry:
                 f"{self.detector.state.name}@{self.detector.state.version}"
                 f"+{self.segmenter.state.name}@{self.segmenter.state.version}"
             )
+        if self.detector:
+            return f"{self.detector.state.name}@{self.detector.state.version}"
         return "heuristic-baseline-v1"
 
     def describe(self) -> list[dict[str, Any]]:

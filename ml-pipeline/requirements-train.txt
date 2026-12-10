@@ -1,0 +1,20 @@
+"""Eğitim ve model dışa aktarma için ağır bağımlılıklar.
+
+Kurulum (CUDA 12.4 wheel'leri için önce torch):
+
+    py -3.11 -m venv .venv
+    .venv\\Scripts\\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+    .venv\\Scripts\\python -m pip install -r requirements-train.txt
+"""
+
+torch>=2.6,<3
+torchvision>=0.21,<1
+ultralytics>=8.3,<9
+onnx>=1.17,<2
+onnxruntime>=1.20,<2
+onnxsim>=0.4.36
+opencv-python-headless>=4.10,<5
+PyYAML>=6,<7
+numpy>=1.26,<3
+transformers>=4.40,<5
+huggingface-hub>=0.24

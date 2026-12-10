@@ -152,7 +152,7 @@ class Analyzer:
 
         return AnalyzeResponse(
             request_id=request_id or uuid.uuid4().hex,
-            backend="onnx" if self._detector and self._segmenter else "heuristic",
+            backend=self.registry.backend,
             deterministic=True,
             models=self.model_versions(),
             image=ImageInfo(

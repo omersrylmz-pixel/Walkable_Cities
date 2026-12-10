@@ -175,3 +175,32 @@ def test_segmenter_accepts_class_index_output() -> None:
     assert result.sidewalk_ratio == pytest.approx(0.5)
     assert result.crosswalk_ratio == pytest.approx(0.25)
     assert result.walkable_area_ratio == pytest.approx(0.75)
+
+
+def test_registry_reports_onnx_backend_when_only_detector_is_loaded() -> None:
+    from app.services.onnx_models import LoadedModel, ModelRegistry, ModelState
+
+    registry = ModelRegistry(_settings())
+    state = ModelState(
+        role="detector",
+        name="detector",
+        version="abc123",
+        path="detector.onnx",
+        input_size=640,
+        loaded=True,
+    )
+    registry.detector = LoadedModel(state=state, session=None)
+
+    assert registry.backend == "onnx"
+    assert registry.segmentation_backend == "heuristic"
+    assert registry.model_version == "detector@abc123"
+    assert registry.ready is True
+
+
+def test_registry_stays_heuristic_without_any_model() -> None:
+    from app.services.onnx_models import ModelRegistry
+
+    registry = ModelRegistry(_settings())
+
+    assert registry.backend == "heuristic"
+    assert registry.model_version == "heuristic-baseline-v1"

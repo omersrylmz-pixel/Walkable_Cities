@@ -111,6 +111,9 @@ mlruns/
 lightning_logs/
 *.mlflow
 !services/ai-service/models/.gitkeep
+# Üretim modeli (eğitilmiş dedektör + segmenter) repoda tutulur; servis onsuz çalışmaz.
+!services/ai-service/models/*.onnx
+!services/ai-service/models/*.json
 
 # ---------------------------------------------------------------------------
 # Veri setleri ve geçici veriler

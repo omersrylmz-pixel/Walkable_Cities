@@ -145,6 +145,22 @@ python -m src.export.segmenter_to_onnx \
 > Eğitim çıktıları (`runs/`, `data/`) git dışıdır; yalnızca son ONNX modeli ve
 > `classes.json` repoda tutulur.
 
+## Uçtan Uca Doğrulama
+
+```bash
+# AI servisine tek görsel gönder (ham yanıt)
+python tools/batch_analyze.py data/samples          # skor/karar özeti
+python tools/mask_overlay.py <görsel> mask.jpg      # kaldırım maskesini gör
+python tools/segment_diag.py <görsel>               # sınıf dağılımı
+
+# API + web ayaktayken gerçek ihbar oluştur (anonim akış, e2e)
+python tools/create_report.py data/samples/<görsel>.jpg
+```
+
+Dönen `trackingCode` (ör. `YY-XXXXXX`) ile panelde
+`/reports/<id>` detay sayfası açılır; sayfada **Model arka ucu = onnx**,
+model sürümü ve tespit etiketleri (güven yüzdeleriyle) görünür.
+
 ## COCO -> YOLO Dönüşümü
 
 ```bash

@@ -80,6 +80,12 @@ def train(
 
     yolo = YOLO(model)
     started = time.time()
+    # Ultralytics, `project` yolunu kendi `runs_dir` ayarına göre çözer ve
+    # göreli yollarda `runs/runs/detect` gibi iç içe dizinler üretir. Mutlak
+    # yola çevirerek çıktı konumunu belirginleştiriyoruz.
+    project_path = Path(project)
+    if not project_path.is_absolute():
+        project_path = (Path.cwd() / project_path).resolve()
 
     yolo.train(
         data=str(data_path),
@@ -87,7 +93,7 @@ def train(
         imgsz=imgsz,
         batch=batch,
         device=device,
-        project=str(project),
+        project=str(project_path),
         name=name,
         workers=workers,
         patience=patience,

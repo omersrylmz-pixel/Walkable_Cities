@@ -47,6 +47,11 @@ OBSTACLE_SOURCES = [11, 12, 13, 14, 15, 16, 17, 18]
 
 #: Bağlam penceresi (feature uzayında; 4x alt örnekleme ile ~68 piksel).
 CONTEXT_KERNEL = 17
+#: Engel pikselinin kaldırım sayılması için gereken en düşük bağlamsal
+#: kaldırım olasılığı. Kaldırım da yol da ~0 ise (ör. kapalı otopark, iç
+#: mekan) engel kaldırım sayılmaz; aksi halde araç kaportası yanlışlıkla
+#: "kaldırım" olarak işaretlenir.
+WALKWAY_CONTEXT_MIN = 0.12
 #: Hiçbir sınıfın olmadığı yerler için taban logit.
 ABSENT_LOGIT = -30.0
 EPS = 1e-6
@@ -73,7 +78,13 @@ def _five_class_logits(model: Any, pixel_values: Any) -> Any:
     import torch
     import torch.nn.functional as F  # noqa: PLC0415
 
-    logits = model(pixel_values=pixel_values).logits
+    # SegFormer, ImageNet istatistikleriyle eğitildi; servis 0-1 RGB besler.
+    # Normalizasyonu ONNX içine gömerek servis sözleşmesini (0-1 RGB) koruruz.
+    mean = torch.tensor([0.485, 0.456, 0.406], device=pixel_values.device).view(1, 3, 1, 1)
+    std = torch.tensor([0.229, 0.224, 0.225], device=pixel_values.device).view(1, 3, 1, 1)
+    normalized = (pixel_values - mean) / std
+
+    logits = model(pixel_values=normalized).logits
     probs = torch.softmax(logits, dim=1)
 
     sidewalk = probs[:, CITYSCAPES_SIDEWALK : CITYSCAPES_SIDEWALK + 1]
@@ -82,10 +93,14 @@ def _five_class_logits(model: Any, pixel_values: Any) -> Any:
     background = probs[:, BACKGROUND_SOURCES].sum(dim=1, keepdim=True)
 
     # Bağlamsal kapı: engelin çevresinde kaldırım mı, yol mu baskın?
+    # Kaldırım bağlamı anlamlı ölçüde yüksek değilse (ör. iç mekan) engel
+    # kaldırım sayılmaz.
     pad = CONTEXT_KERNEL // 2
     sidewalk_ctx = F.avg_pool2d(sidewalk, CONTEXT_KERNEL, 1, pad)
     road_ctx = F.avg_pool2d(road, CONTEXT_KERNEL, 1, pad)
-    on_walkway = (sidewalk_ctx >= road_ctx).to(sidewalk.dtype)
+    on_walkway = (
+        (sidewalk_ctx >= road_ctx) & (sidewalk_ctx >= WALKWAY_CONTEXT_MIN)
+    ).to(sidewalk.dtype)
 
     occluded = obstacle * on_walkway
     sidewalk_total = sidewalk + occluded

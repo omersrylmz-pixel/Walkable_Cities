@@ -88,6 +88,50 @@ def test_fused_score_is_zero_without_detections() -> None:
     assert fuse_score([], overlap_ratio=1.0, obstruction_ratio=1.0) == 0.0
 
 
+def test_violation_detector_profile_ignores_zero_placement() -> None:
+    # İhlale özel dedektörde yüksek güven, kaldırım maskesi bulunamasa da
+    # (overlap=0) manuel inceleme bandına ulaşmalı; auto_reject'e düşmemeli.
+    detections = [_detection(0, 0, 10, 10, confidence=0.9)]
+
+    score = fuse_score(
+        detections,
+        overlap_ratio=0.0,
+        obstruction_ratio=0.0,
+        severities=[4],
+        profile="violation_detector",
+    )
+
+    # 0.70*0.9 + 0.20*(4/5) + 0.10*0 = 0.63 + 0.16 = 0.79
+    assert score == pytest.approx(0.79, abs=1e-3)
+    assert score >= 0.60
+
+
+def test_violation_detector_profile_still_penalizes_low_confidence() -> None:
+    detections = [_detection(0, 0, 10, 10, confidence=0.4)]
+
+    score = fuse_score(
+        detections,
+        overlap_ratio=0.0,
+        obstruction_ratio=0.0,
+        severities=[4],
+        profile="violation_detector",
+    )
+
+    # 0.70*0.4 + 0.16 = 0.44 -> manuel inceleme altında
+    assert score == pytest.approx(0.44, abs=1e-3)
+    assert score < 0.60
+
+
+def test_fuse_score_rejects_unknown_profile() -> None:
+    with pytest.raises(ValueError):
+        fuse_score(
+            [_detection(0, 0, 10, 10)],
+            overlap_ratio=0.5,
+            obstruction_ratio=0.5,
+            profile="yok",
+        )
+
+
 def test_temperature_one_is_identity() -> None:
     for score in (0.05, 0.25, 0.5, 0.75, 0.95):
         assert temperature_scale(score, 1.0) == pytest.approx(score, abs=1e-4)

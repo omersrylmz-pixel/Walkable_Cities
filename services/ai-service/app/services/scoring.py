@@ -15,6 +15,18 @@ WEIGHT_PLACEMENT = 0.30
 WEIGHT_COVERAGE = 0.15
 WEIGHT_SEVERITY = 0.10
 
+#: İhlale özel eğitilmiş dedektör için skor ağırlıkları (toplam 1.0).
+#: Bu profilde dedektör, yalnızca ihlal içeren görsellerle eğitildiği için
+#: tespit güveni birincil kanıttır. Segmenter'ın kaldırım maskesi, Cityscapes
+#: alan farkı (domain gap) nedeniyle güvenilmez olabildiğinden konum terimi
+#: skoru sert biçimde bastırmaz; yalnızca kapsama terimi küçük bir katkı verir.
+VIOLATION_WEIGHT_CONFIDENCE = 0.70
+VIOLATION_WEIGHT_COVERAGE = 0.10
+VIOLATION_WEIGHT_SEVERITY = 0.20
+
+#: Kullanılabilir skor profilleri.
+SCORING_PROFILES = ("placement_fusion", "violation_detector")
+
 #: Yürünebilir alanın bu oranı engellenmişse coverage tam sayılır.
 COVERAGE_SATURATION = 0.50
 
@@ -97,8 +109,21 @@ def fuse_score(
     overlap_ratio: float,
     obstruction_ratio: float,
     severities: list[int] | None = None,
+    *,
+    profile: str = "placement_fusion",
 ) -> float:
-    """Tespit güveni, konum, kapsama ve ağırlıktan 0–1 skor üretir."""
+    """Tespit güveni, konum, kapsama ve ağırlıktan 0–1 skor üretir.
+
+    `profile="placement_fusion"` (varsayılan): genel amaçlı dedektörler için
+    konum (segmenter örtüşmesi) ağırlıklı füzyon.
+
+    `profile="violation_detector"`: yalnızca ihlal görselleriyle eğitilmiş
+    dedektörler için; tespit güveni birincil kanıttır ve segmenter konumu
+    skoru sertçe bastırmaz (alan farkı/domain gap'e dayanıklı).
+    """
+    if profile not in SCORING_PROFILES:
+        raise ValueError(f"Bilinmeyen skor profili: {profile}")
+
     if not detections:
         return 0.0
 
@@ -108,12 +133,19 @@ def fuse_score(
     severity_factor = min(1.0, max_severity / 5.0)
     coverage_factor = min(1.0, obstruction_ratio / COVERAGE_SATURATION)
 
-    score = (
-        WEIGHT_CONFIDENCE * top_confidence
-        + WEIGHT_PLACEMENT * overlap_ratio
-        + WEIGHT_COVERAGE * coverage_factor
-        + WEIGHT_SEVERITY * severity_factor
-    )
+    if profile == "violation_detector":
+        score = (
+            VIOLATION_WEIGHT_CONFIDENCE * top_confidence
+            + VIOLATION_WEIGHT_COVERAGE * coverage_factor
+            + VIOLATION_WEIGHT_SEVERITY * severity_factor
+        )
+    else:
+        score = (
+            WEIGHT_CONFIDENCE * top_confidence
+            + WEIGHT_PLACEMENT * overlap_ratio
+            + WEIGHT_COVERAGE * coverage_factor
+            + WEIGHT_SEVERITY * severity_factor
+        )
 
     return round(float(np.clip(score, 0.0, 1.0)), 4)
 

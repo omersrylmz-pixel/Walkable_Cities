@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     # Skor kalibrasyonu (temperature scaling; 1.0 = kalibrasyon yok)
     score_temperature: float = 1.0
 
+    # Skor füzyon profili:
+    #   - "violation_detector": yalnızca ihlal görselleriyle eğitilmiş dedektör
+    #     (tespit güveni birincil; segmenter alan farkına dayanıklı).
+    #   - "placement_fusion": genel dedektör + segmenter konum füzyonu.
+    scoring_profile: Literal["placement_fusion", "violation_detector"] = (
+        "violation_detector"
+    )
+
     # Ağırlıklar yoksa geliştirme/CI için deterministik yedek hat
     allow_heuristic_fallback: bool = True
     warmup_on_startup: bool = True

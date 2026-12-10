@@ -111,6 +111,7 @@ class Analyzer:
             overlap.overlap_ratio,
             overlap.obstruction_ratio,
             severities,
+            profile=self.settings.scoring_profile,
         )
         calibrated_score = temperature_scale(raw_score, self.settings.score_temperature)
         decision = decide(

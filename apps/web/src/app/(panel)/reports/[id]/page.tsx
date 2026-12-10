@@ -64,6 +64,7 @@ function metadataRows(report: ReportDto): Array<{ label: string; value: string }
       : {};
 
   const source = typeof analysis.source === 'string' ? analysis.source : '—';
+  const backend = typeof analysis.backend === 'string' ? analysis.backend : '—';
   const detections = Array.isArray(analysis.detections)
     ? String(analysis.detections.length)
     : '—';
@@ -71,10 +72,28 @@ function metadataRows(report: ReportDto): Array<{ label: string; value: string }
     ? (analysis.reasons as unknown[]).join(', ') || '—'
     : '—';
 
+  const labels = Array.isArray(analysis.detections)
+    ? (analysis.detections as Array<Record<string, unknown>>)
+        .map((item) => {
+          const label = typeof item.label === 'string' ? item.label : null;
+          const confidence =
+            typeof item.confidence === 'number' ? item.confidence : null;
+          if (!label) return null;
+          return confidence === null
+            ? label
+            : `${label} %${Math.round(confidence * 100)}`;
+        })
+        .filter((item): item is string => item !== null)
+        .slice(0, 8)
+        .join(', ')
+    : '';
+
   return [
     { label: 'Skor kaynağı', value: source },
+    { label: 'Model arka ucu', value: backend },
     { label: 'Model sürümü', value: report.modelVersion ?? '—' },
     { label: 'Tespit sayısı', value: detections },
+    { label: 'Tespitler', value: labels || '—' },
     { label: 'Gerekçeler', value: reasons },
   ];
 }

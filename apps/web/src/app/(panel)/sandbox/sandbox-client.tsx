@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader2, ScanSearch, ShieldCheck, Upload } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -92,6 +92,10 @@ export function SandboxClient() {
       setModelsError(caught instanceof Error ? caught.message : 'Model bilgisi alınamadı');
     }
   }, []);
+
+  useEffect(() => {
+    void loadModels();
+  }, [loadModels]);
 
   const runAnalysis = useCallback(
     async (file: File) => {

@@ -93,6 +93,26 @@ def test_yolo_adapter_maps_boxes_back_from_letterbox_and_applies_nms() -> None:
     assert bench.confidence == pytest.approx(0.7, abs=1e-6)
 
 
+def test_nms_keeps_overlapping_boxes_of_different_classes() -> None:
+    raw = np.zeros((1, 6, 2), dtype=np.float32)
+    # Aynı konumda masa (sınıf 0) ve sandalye (sınıf 1): ikisi de kalmalı.
+    raw[0, :4, 0] = [320, 320, 200, 160]
+    raw[0, 4, 0] = 0.91
+    raw[0, :4, 1] = [320, 320, 200, 160]
+    raw[0, 5, 1] = 0.88
+
+    detector = OnnxDetector(
+        _FakeModel([raw], ("output0",)),
+        _settings(),
+        ["table", "chair"],
+    )
+
+    detections = detector.detect(_rgb())
+
+    assert len(detections) == 2
+    assert {detection.label for detection in detections} == {"table", "chair"}
+
+
 def test_yolo_adapter_accepts_transposed_output() -> None:
     raw = np.zeros((1, 3, 6), dtype=np.float32)
     raw[0, 0, :4] = [320, 320, 200, 160]

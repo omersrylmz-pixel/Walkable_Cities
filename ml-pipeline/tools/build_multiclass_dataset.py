@@ -232,7 +232,8 @@ def prepare_road_damage() -> tuple[list, list, list]:
                 [(x + w / 2) / width, (y + h / 2) / height, w / width, h / height]
             )
         for image_id, image_boxes in boxes.items():
-            path = RAW / "genova" / "data" / source / images[image_id]["file_name"]
+            file_name = Path(images[image_id]["file_name"]).name
+            path = RAW / "genova" / "data" / source / file_name
             if path.exists():
                 splits[target].append((path, image_boxes))
     log(f"Yol hasarı: train={len(splits['train'])} val={len(splits['val'])} test={len(splits['test'])}")
@@ -289,6 +290,38 @@ def prepare_cones() -> tuple[list, list]:
     return rows[:cut], rows[cut:]
 
 
+def prepare_potholes() -> tuple[list, list, list]:
+    log("Çukur (pothole) veri seti indiriliyor…")
+    snapshot_download(
+        "Ryukijano/Pothole-detection-Yolov8",
+        repo_type="dataset",
+        local_dir=str(RAW / "potholes"),
+        allow_patterns=["**"],
+    )
+    splits: dict[str, list] = {"train": [], "val": [], "test": []}
+    for source, target in (("train", "train"), ("valid", "val"), ("test", "test")):
+        images_dir = RAW / "potholes" / source / "images"
+        labels_dir = RAW / "potholes" / source / "labels"
+        if not images_dir.exists():
+            continue
+        for image in images_dir.iterdir():
+            label = labels_dir / f"{image.stem}.txt"
+            if not label.exists():
+                continue
+            boxes = []
+            for line in label.read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if len(parts) != 5:
+                    continue
+                boxes.append([float(value) for value in parts[1:]])
+            if boxes:
+                splits[target].append((image, boxes))
+    log(
+        f"Çukur: train={len(splits['train'])} val={len(splits['val'])} test={len(splits['test'])}"
+    )
+    return splits["train"], splits["val"], splits["test"]
+
+
 def copy_split(rows, split: str, class_id: int, prefix: str) -> int:
     images_dir = PROCESSED / "images" / split
     labels_dir = PROCESSED / "labels" / split
@@ -342,9 +375,15 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--skip-coco", action="store_true")
     parser.add_argument("--skip-road", action="store_true")
     parser.add_argument("--skip-cone", action="store_true")
+    parser.add_argument("--skip-pothole", action="store_true")
+    parser.add_argument(
+        "--keep-existing",
+        action="store_true",
+        help="Mevcut çıktıyı silmeden üzerine ekle (kısmi yeniden kurulum).",
+    )
     args = parser.parse_args(argv)
 
-    if PROCESSED.exists():
+    if PROCESSED.exists() and not args.keep_existing:
         shutil.rmtree(PROCESSED)
     for split in ("train", "val", "test"):
         (PROCESSED / "images" / split).mkdir(parents=True, exist_ok=True)
@@ -368,6 +407,13 @@ def main(argv: list[str]) -> int:
         counts["road_val"] = copy_split(road_val, "val", 3, "rd")
         counts["road_test"] = copy_split(road_test, "test", 3, "rd")
         log(f"Yol hasarı: {counts['road_train']} / {counts['road_val']} / {counts['road_test']}")
+
+    if not args.skip_pothole:
+        pot_train, pot_val, pot_test = prepare_potholes()
+        counts["pot_train"] = copy_split(pot_train, "train", 3, "pot")
+        counts["pot_val"] = copy_split(pot_val, "val", 3, "pot")
+        counts["pot_test"] = copy_split(pot_test, "test", 3, "pot")
+        log(f"Çukur: {counts['pot_train']} / {counts['pot_val']} / {counts['pot_test']}")
 
     if not args.skip_cone:
         cone_train, cone_val = prepare_cones()

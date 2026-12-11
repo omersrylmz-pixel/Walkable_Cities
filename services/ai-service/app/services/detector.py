@@ -231,11 +231,18 @@ def _nms(
     iou_threshold: float,
     max_detections: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Sınıf duyarsız greedy NMS."""
+    """Sınıf duyarlı greedy NMS.
+
+    Farklı sınıftaki kutular (ör. masa + sandalye) birbirini bastırmasın diye
+    her sınıf kendi koordinat uzayına kaydırılır.
+    """
     if boxes.shape[0] == 0:
         return boxes, scores, class_ids
 
-    x1, y1, x2, y2 = boxes.T
+    offset = float(np.abs(boxes).max()) + 1.0
+    shifted = boxes + class_ids.astype(np.float32)[:, None] * offset
+
+    x1, y1, x2, y2 = shifted.T
     areas = np.maximum(0, x2 - x1) * np.maximum(0, y2 - y1)
     order = scores.argsort()[::-1]
 

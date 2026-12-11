@@ -109,6 +109,9 @@ def summarize(rows: list[dict]) -> dict:
         "positive_images": len(positives),
         "negative_images": len(negatives),
         "detection_recall": round(rate(positives, lambda r: r["detections"] > 0), 3),
+        "expected_label_recall": round(
+            rate(positives, lambda r: r.get("expected_hits", 0) > 0), 3
+        ),
         "auto_accept_rate": round(rate(positives, lambda r: r["decision"] == "auto_accept"), 3),
         "manual_review_rate": round(rate(positives, lambda r: r["decision"] == "manual_review"), 3),
         "auto_reject_rate": round(rate(positives, lambda r: r["decision"] == "auto_reject"), 3),
@@ -129,6 +132,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--analyze", default="http://localhost:8001/v1/analyze")
     parser.add_argument("--out", default="runs/eval/world.json")
     parser.add_argument("--cache", default="runs/eval/images")
+    parser.add_argument(
+        "--expect-label",
+        default="",
+        help="Pozitiflerde beklenen tespit etiketi (ör. street_furniture).",
+    )
     args = parser.parse_args(argv)
 
     cache = Path(args.cache)
@@ -161,6 +169,15 @@ def main(argv: list[str]) -> int:
                     "top_confidence": result["metrics"]["topConfidence"],
                     "overlap": result["metrics"]["overlapRatio"],
                     "walkable": result["segmentation"]["walkableAreaRatio"],
+                    "expected_hits": (
+                        sum(
+                            1
+                            for detection in result["detections"]
+                            if detection.get("label") == args.expect_label
+                        )
+                        if args.expect_label
+                        else len(result["detections"])
+                    ),
                 }
             )
             print(

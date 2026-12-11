@@ -19,7 +19,9 @@ interface Detection {
   confidence: number;
   box: BoundingBox;
   overlapRatio: number;
+  crosswalkOverlapRatio?: number;
   severity: number;
+  violationType: string;
 }
 
 interface AnalyzeResponse {
@@ -53,6 +55,31 @@ const TRAINING = [
   { label: 'Duyarlılık (recall)', value: '0,889' },
   { label: 'Eğitim görseli', value: '6.998' },
   { label: 'Etiketli kutu', value: '20.619' },
+];
+
+const VIOLATION_LABELS: Record<string, string> = {
+  kaldirim_isgali: 'Kaldırım işgali',
+  yaya_gecidi_ihlali: 'Yaya geçidi ihlali',
+  sabit_engel: 'Sabit engel',
+  gecici_engel: 'Geçici engel',
+  yuzey_bozulmasi: 'Yüzey bozulması',
+};
+
+const CLASS_LABELS: Record<string, string> = {
+  vehicle_on_walkway: 'Kaldırımda araç',
+  vehicle_on_crosswalk: 'Yaya geçidinde araç',
+  street_furniture: 'Mobilya / sabit engel',
+  construction_material: 'İnşaat / geçici engel',
+  container_obstacle: 'Konteyner / trafo',
+  surface_defect: 'Yüzey bozulması',
+};
+
+const REPORT_CATEGORIES = [
+  { type: 'Kaldırım işgali', detail: 'Araç/motosiklet + masa-sandalye', cls: 'vehicle_on_walkway · street_furniture' },
+  { type: 'Yaya geçidi ihlali', detail: 'Araç + yaya geçidi maskesi', cls: 'vehicle_on_crosswalk' },
+  { type: 'Sabit engel', detail: 'Bank, çöp kutusu, direk', cls: 'street_furniture' },
+  { type: 'Geçici engel', detail: 'Bariyer, inşaat malzemesi', cls: 'construction_material' },
+  { type: 'Yüzey bozulması', detail: 'Çatlak, çukur', cls: 'surface_defect' },
 ];
 
 function decisionMeta(outcome: string) {
@@ -259,7 +286,7 @@ export function SandboxClient() {
                       style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
                     >
                       <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-accent">
-                        {detection.label} {percent(detection.confidence)}
+                        {CLASS_LABELS[detection.label] ?? detection.label} {percent(detection.confidence)}
                       </span>
                     </div>
                   );
@@ -332,21 +359,34 @@ export function SandboxClient() {
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Tespitler</p>
                   {result.detections.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Model bu görselde araç tespit etmedi. Kaldırımdaki araç dışı engeller (sandalye,
-                      tabela vb.) şu an eğitilmiş sınıflar arasında değil.
+                      Model bu görselde ihlal oluşturan bir nesne tespit etmedi. Kaldırımdaki araç,
+                      masa-sandalye, bariyer veya yüzey bozulması varsa daha yakın ve net bir kare
+                      dene.
                     </p>
                   ) : (
                     <ul className="space-y-1.5">
                       {result.detections.map((detection, index) => (
                         <li
                           key={`${detection.label}-${index}`}
-                          className="flex items-center justify-between rounded-lg border border-border/70 px-3 py-1.5 text-sm"
+                          className="rounded-lg border border-border/70 px-3 py-2 text-sm"
                         >
-                          <span className="font-medium">{detection.label}</span>
-                          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium">
+                              {CLASS_LABELS[detection.label] ?? detection.label}
+                            </span>
+                            <Badge variant="outline">
+                              {VIOLATION_LABELS[detection.violationType] ?? detection.violationType}
+                            </Badge>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                             <span className="tabular-nums">güven {percent(detection.confidence)}</span>
                             <span className="tabular-nums">kaldırım {percent(detection.overlapRatio)}</span>
-                          </span>
+                            {(detection.crosswalkOverlapRatio ?? 0) > 0 ? (
+                              <span className="tabular-nums">
+                                yaya geçidi {percent(detection.crosswalkOverlapRatio ?? 0)}
+                              </span>
+                            ) : null}
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -368,9 +408,10 @@ export function SandboxClient() {
                 <CardTitle>Nasıl çalışır?</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-sm leading-relaxed text-muted-foreground">
-                <p>1. Dedektör görseldeki araçları kutular ve güven skorlarını verir.</p>
-                <p>2. Segmenter kaldırım/yol maskesini üretir; araç kutusunun kaldırımla örtüşmesi hesaplanır.</p>
-                <p>3. Skor eşikleri karar bandını belirler: ≥ 0,85 otomatik kabul, ≥ 0,60 manuel inceleme.</p>
+                <p>1. Dedektör araç, masa-sandalye, bariyer ve yüzey bozulmalarını kutular.</p>
+                <p>2. Segmenter kaldırım/yaya geçidi maskesini üretir; kutunun hangi alanla örtüştüğü hesaplanır.</p>
+                <p>3. Araç yaya geçidiyle örtüşüyorsa ihlal “yaya geçidi ihlali”ne yükseltilir.</p>
+                <p>4. Skor eşikleri karar bandını belirler: ≥ 0,85 otomatik kabul, ≥ 0,60 manuel inceleme.</p>
                 <p className="pt-1 text-xs">
                   Bu sayfa yalnızca model testi içindir; yüklenen görseller kaydedilmez ve ihbar
                   oluşturmaz.
@@ -378,6 +419,30 @@ export function SandboxClient() {
               </CardContent>
             </Card>
           )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Rapor kapsamı</CardTitle>
+              <CardDescription>
+                Raporda tanımlanan ihlal türleri ve bu modeldeki karşılıkları.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {REPORT_CATEGORIES.map((item) => (
+                <div
+                  key={item.type}
+                  className="rounded-xl border border-border/70 px-3 py-2 text-sm"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{item.type}</span>
+                    <Badge variant="success">destekli</Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{item.detail}</p>
+                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground/80">{item.cls}</p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

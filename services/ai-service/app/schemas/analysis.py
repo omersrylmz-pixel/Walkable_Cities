@@ -36,6 +36,9 @@ class DetectionOut(ApiModel):
     confidence: float = Field(ge=0, le=1)
     box: BoundingBox
     overlap_ratio: float = Field(ge=0, le=1, description="Kutu alanının yürünebilir alanla örtüşmesi")
+    crosswalk_overlap_ratio: float = Field(
+        default=0, ge=0, le=1, description="Kutu alanının yaya geçidi maskesiyle örtüşmesi"
+    )
     severity: int = Field(ge=1, le=5)
     violation_type: str
 

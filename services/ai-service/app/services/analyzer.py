@@ -33,9 +33,11 @@ from app.services.heuristic import heuristic_detect, heuristic_segment
 from app.services.imaging import decode_image, rle_encode
 from app.services.onnx_models import ModelRegistry
 from app.services.scoring import (
+    box_overlap_ratios,
     compute_overlap,
     decide,
     fuse_score,
+    promote_crosswalk_violations,
     temperature_scale,
 )
 from app.services.segmenter import OnnxSegmenter
@@ -101,6 +103,18 @@ class Analyzer:
         postprocess_start = time.perf_counter()
 
         detections = _stable_sort(detections)
+
+        # Yaya geçidi ihlali: araç kutusu yaya geçidi maskesiyle kaldırımdan
+        # daha fazla örtüşüyorsa sınıfı yaya geçidi ihlaline yükselt.
+        crosswalk_overlaps = box_overlap_ratios(detections, segmentation.crosswalk)
+        sidewalk_overlaps = box_overlap_ratios(detections, segmentation.sidewalk)
+        detections = promote_crosswalk_violations(
+            detections,
+            crosswalk_overlaps,
+            sidewalk_overlaps,
+            self.settings.crosswalk_promote_overlap,
+        )
+
         overlap = compute_overlap(detections, segmentation.walkable)
 
         rules = [rule_for(detection.label) for detection in detections]
@@ -135,11 +149,16 @@ class Analyzer:
                     height=round(detection.y2 - detection.y1, 2),
                 ),
                 overlap_ratio=detection_overlap,
+                crosswalk_overlap_ratio=crosswalk_overlap,
                 severity=severity,
                 violation_type=violation_type,
             )
-            for detection, detection_overlap, (violation_type, severity) in zip(
-                detections, overlap.per_detection, rules, strict=False
+            for detection, detection_overlap, crosswalk_overlap, (violation_type, severity) in zip(
+                detections,
+                overlap.per_detection,
+                crosswalk_overlaps,
+                rules,
+                strict=False,
             )
         ]
 

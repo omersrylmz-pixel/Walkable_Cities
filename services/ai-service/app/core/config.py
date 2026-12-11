@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     #: böylece sokakta park etmiş normal araçlar otomatik onaylanmaz.
     min_overlap_for_auto_accept: float = 0.15
 
+    #: Araç kutusu yaya geçidi maskesiyle bu orandan fazla örtüşüyorsa ihlal
+    #: "yaya geçidi ihlali" olarak sınıflandırılır.
+    crosswalk_promote_overlap: float = 0.30
+
     cors_origins: str = "http://localhost:3002,http://localhost:3001"
 
     @property

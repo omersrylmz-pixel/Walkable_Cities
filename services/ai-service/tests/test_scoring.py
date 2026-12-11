@@ -7,9 +7,11 @@ import pytest
 
 from app.services.detector import Detection
 from app.services.scoring import (
+    box_overlap_ratios,
     compute_overlap,
     decide,
     fuse_score,
+    promote_crosswalk_violations,
     temperature_scale,
 )
 
@@ -217,3 +219,38 @@ def test_high_score_with_walkway_evidence_is_auto_accepted() -> None:
 
     assert decision.outcome == "auto_accept"
     assert decision.status == "auto_approved"
+
+
+def test_box_overlap_ratios_measure_each_box_against_mask() -> None:
+    boxes = [_detection(0, 0, 10, 10), _detection(10, 0, 20, 10)]
+    mask = np.zeros((10, 20), dtype=bool)
+    mask[:, :10] = True  # yalnızca sol yarı
+
+    assert box_overlap_ratios(boxes, mask) == [1.0, 0.0]
+
+
+def test_crosswalk_evidence_promotes_vehicle_violation() -> None:
+    detection = _detection(0, 0, 10, 10)
+
+    promoted = promote_crosswalk_violations(
+        [detection],
+        crosswalk_ratios=[0.62],
+        sidewalk_ratios=[0.10],
+        threshold=0.30,
+    )
+
+    assert promoted[0].label == "vehicle_on_crosswalk"
+    assert promoted[0].class_id == 1
+
+
+def test_sidewalk_evidence_keeps_walkway_violation() -> None:
+    detection = _detection(0, 0, 10, 10)
+
+    promoted = promote_crosswalk_violations(
+        [detection],
+        crosswalk_ratios=[0.20],
+        sidewalk_ratios=[0.80],
+        threshold=0.30,
+    )
+
+    assert promoted[0].label == "vehicle_on_walkway"

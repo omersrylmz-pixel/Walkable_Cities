@@ -21,6 +21,9 @@ class Segmentation:
     sidewalk_ratio: float
     crosswalk_ratio: float
     obstacle_ratio: float
+    #: Ham kaldırım ve yaya geçidi maskeleri (yaya geçidi ihlalini ayırmak için).
+    sidewalk: np.ndarray | None = None
+    crosswalk: np.ndarray | None = None
 
     @property
     def walkable_area_ratio(self) -> float:
@@ -50,6 +53,8 @@ class OnnxSegmenter:
             sidewalk_ratio=float(sidewalk.sum()) / total,
             crosswalk_ratio=float(crosswalk.sum()) / total,
             obstacle_ratio=float(obstacle.sum()) / total,
+            sidewalk=sidewalk,
+            crosswalk=crosswalk,
         )
 
     def _class_map(self, output: np.ndarray) -> np.ndarray:

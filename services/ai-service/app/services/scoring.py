@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -45,6 +45,48 @@ class Decision:
     outcome: str
     status: str
     reason: str
+
+
+def box_overlap_ratios(detections: list[Detection], mask: np.ndarray) -> list[float]:
+    """Her kutunun verilen maskeyle örtüşme oranı (kutu alanına göre)."""
+    if not detections or mask is None:
+        return [0.0] * len(detections)
+    height, width = mask.shape[:2]
+    ratios: list[float] = []
+    for detection in detections:
+        x1 = max(0, min(width, int(math.floor(detection.x1))))
+        y1 = max(0, min(height, int(math.floor(detection.y1))))
+        x2 = max(0, min(width, int(math.ceil(detection.x2))))
+        y2 = max(0, min(height, int(math.ceil(detection.y2))))
+        if x2 <= x1 or y2 <= y1:
+            ratios.append(0.0)
+            continue
+        box_area = float((x2 - x1) * (y2 - y1))
+        intersection = float(mask[y1:y2, x1:x2].sum())
+        ratios.append(round(intersection / box_area, 4) if box_area > 0 else 0.0)
+    return ratios
+
+
+def promote_crosswalk_violations(
+    detections: list[Detection],
+    crosswalk_ratios: list[float],
+    sidewalk_ratios: list[float],
+    threshold: float,
+) -> list[Detection]:
+    """Yaya geçidi kanıtı kaldırımdan güçlüyse aracı geçit ihlaline yükseltir."""
+    promoted: list[Detection] = []
+    for detection, crosswalk_ratio, sidewalk_ratio in zip(
+        detections, crosswalk_ratios, sidewalk_ratios, strict=False
+    ):
+        if (
+            detection.label == "vehicle_on_walkway"
+            and crosswalk_ratio >= threshold
+            and crosswalk_ratio > sidewalk_ratio
+        ):
+            promoted.append(replace(detection, label="vehicle_on_crosswalk", class_id=1))
+        else:
+            promoted.append(detection)
+    return promoted
 
 
 def compute_overlap(

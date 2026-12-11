@@ -186,3 +186,34 @@ def test_decision_rejects_when_nothing_detected() -> None:
 
     assert decision.outcome == "auto_reject"
     assert decision.status == "auto_rejected"
+
+
+def test_high_score_without_walkway_evidence_downgrades_to_manual_review() -> None:
+    # Sokakta park etmiş normal araç: yüksek tespit güveni ama kaldırım
+    # örtüşmesi yok. Otomatik onay yerine insan onayına düşmeli.
+    decision = decide(
+        0.93,
+        auto_accept=0.85,
+        manual_review=0.60,
+        detection_count=1,
+        overlap_ratio=0.0,
+        min_overlap_for_auto_accept=0.15,
+    )
+
+    assert decision.outcome == "manual_review"
+    assert decision.status == "pending_review"
+    assert "kaldırım örtüşmesi" in decision.reason
+
+
+def test_high_score_with_walkway_evidence_is_auto_accepted() -> None:
+    decision = decide(
+        0.93,
+        auto_accept=0.85,
+        manual_review=0.60,
+        detection_count=1,
+        overlap_ratio=0.32,
+        min_overlap_for_auto_accept=0.15,
+    )
+
+    assert decision.outcome == "auto_accept"
+    assert decision.status == "auto_approved"

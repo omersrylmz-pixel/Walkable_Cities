@@ -1,4 +1,11 @@
-import { FileText, LayoutDashboard, ListChecks, Map as MapIcon, Settings } from 'lucide-react';
+import {
+  FileText,
+  LayoutDashboard,
+  ListChecks,
+  Map as MapIcon,
+  ScanSearch,
+  Settings,
+} from 'lucide-react';
 
 import type { Role } from '@/lib/auth/roles';
 
@@ -36,6 +43,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Harita',
     description: 'Nokta ve H3 analizi',
     icon: MapIcon,
+  },
+  {
+    href: '/sandbox',
+    label: 'AI Deneme',
+    description: 'Fotoğrafla model testi',
+    icon: ScanSearch,
+    roles: ['moderator', 'municipality_admin'],
   },
   {
     href: '/settings',

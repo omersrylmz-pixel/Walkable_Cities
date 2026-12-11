@@ -119,6 +119,8 @@ class Analyzer:
             auto_accept=self.settings.auto_accept_threshold,
             manual_review=self.settings.manual_review_threshold,
             detection_count=len(detections),
+            overlap_ratio=overlap.overlap_ratio,
+            min_overlap_for_auto_accept=self.settings.min_overlap_for_auto_accept,
         )
 
         detection_outputs = [

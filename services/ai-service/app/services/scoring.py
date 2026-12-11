@@ -171,6 +171,8 @@ def decide(
     auto_accept: float,
     manual_review: float,
     detection_count: int,
+    overlap_ratio: float = 1.0,
+    min_overlap_for_auto_accept: float = 0.0,
 ) -> Decision:
     if detection_count == 0:
         return Decision(
@@ -180,6 +182,19 @@ def decide(
         )
 
     if score >= auto_accept:
+        # Güvenli otomatik kabul: segmenter kaldırım kanıtı zayıfsa karar
+        # insana devredilir. Aksi halde "sokakta park etmiş normal araç"
+        # görselleri de otomatik onaylanır (ölçülen yanlış alarm).
+        if overlap_ratio < min_overlap_for_auto_accept:
+            return Decision(
+                outcome="manual_review",
+                status="pending_review",
+                reason=(
+                    f"Skor {score:.2f} yüksek ama kaldırım örtüşmesi "
+                    f"{overlap_ratio:.2f} < {min_overlap_for_auto_accept:.2f}; "
+                    "konum kanıtı zayıf, insan onayı gerekli"
+                ),
+            )
         return Decision(
             outcome="auto_accept",
             status="auto_approved",

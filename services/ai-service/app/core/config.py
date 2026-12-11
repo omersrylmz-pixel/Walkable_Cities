@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     auto_accept_threshold: float = 0.85
     manual_review_threshold: float = 0.60
 
+    #: Otomatik kabul için gereken en düşük kaldırım örtüşmesi. Segmenter
+    #: kaldırım kanıtı üretemiyorsa (ör. alan farkı) karar insana devredilir;
+    #: böylece sokakta park etmiş normal araçlar otomatik onaylanmaz.
+    min_overlap_for_auto_accept: float = 0.15
+
     cors_origins: str = "http://localhost:3002,http://localhost:3001"
 
     @property

@@ -145,6 +145,37 @@ python -m src.export.segmenter_to_onnx \
 > Eğitim çıktıları (`runs/`, `data/`) git dışıdır; yalnızca son ONNX modeli ve
 > `classes.json` repoda tutulur.
 
+## Gerçek Dünya Doğruluk Ölçümü
+
+Eğitim/doğrulama kümesi dışındaki gerçek fotoğraflarla (Wikimedia Commons)
+yapılan ölçüm:
+
+```bash
+python tools/eval_world.py \
+  --positive "car parked on sidewalk" \
+  --negative "cars driving street" \
+  --limit 25 --analyze http://localhost:8001/v1/analyze \
+  --out ../runs/eval/world.json
+```
+
+| Ölçüt | Sonuç (24 pozitif / 25 negatif) |
+| --- | --- |
+| Araç tespiti (recall) | **%87,5** — kaldırımda park eden araçların çoğu bulundu |
+| Otomatik kabul (güvenli mod) | %0 — hepsi insan onayına düşüyor |
+| Yanlış otomatik kabul | **%0** |
+| Yanlış alarm (negatifte kutu) | %68 (ama hiçbiri otomatik onaylanmıyor) |
+
+**Yorum:** Dedektör aracı güvenilir buluyor; ancak "kaldırımda mı, yolda mı"
+ayrımı Cityscapes tabanlı segmenter'ın alan farkı (domain gap) nedeniyle
+güvenilir değil. Bu yüzden `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` kuralı devrede:
+kaldırım kanıtı yoksa yüksek skor bile manual incelemeye düşer. Üretimde
+segmenter'ı kendi (Türkiye) kaldırım verisiyle ince ayar yapmak yol haritasındadır.
+
+> **Kapsam sınırı:** Model tek sınıf (`vehicle_on_walkway`) tanır. Kaldırıma
+> konan sandalye/masa/tabela gibi nesneler bu sınıflar arasında **değildir** ve
+> tespit edilmez (ölçümde 0 kutu). Bu nesneler için ayrı bir "engel" sınıfı ve
+> veri seti gerekir.
+
 ## Uçtan Uca Doğrulama
 
 ```bash

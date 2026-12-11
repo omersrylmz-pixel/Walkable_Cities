@@ -240,7 +240,6 @@ def test_crosswalk_evidence_promotes_vehicle_violation() -> None:
     )
 
     assert promoted[0].label == "vehicle_on_crosswalk"
-    assert promoted[0].class_id == 1
 
 
 def test_sidewalk_evidence_keeps_walkway_violation() -> None:

@@ -160,7 +160,12 @@ def test_models_endpoint_describes_registry(client: TestClient) -> None:
     assert all(model["error"] for model in body["models"])
     assert body["decisionThresholds"] == {"autoAccept": 0.85, "manualReview": 0.6}
     assert body["scoreTemperature"] == 1.0
-    assert len(body["classSchema"]) == 6
+    assert body["classSchema"] == [
+        "vehicle_on_walkway",
+        "street_furniture",
+        "construction_material",
+        "surface_defect",
+    ]
 
 
 def test_readiness_reports_heuristic_fallback(client: TestClient) -> None:

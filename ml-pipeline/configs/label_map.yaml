@@ -12,25 +12,21 @@ detector_classes:
     violation_type: kaldirim_isgali
     severity: 4
   1:
-    name: vehicle_on_crosswalk
-    violation_type: yaya_gecidi_ihlali
-    severity: 5
-  2:
     name: street_furniture
     violation_type: kaldirim_isgali
     severity: 3
-  3:
+  2:
     name: construction_material
     violation_type: gecici_engel
     severity: 3
-  4:
-    name: container_obstacle
-    violation_type: sabit_engel
-    severity: 4
-  5:
+  3:
     name: surface_defect
     violation_type: yuzey_bozulmasi
     severity: 3
+
+# Not: `vehicle_on_crosswalk` ayrı bir eğitim sınıfı değildir. Araç kutusu yaya
+# geçidi maskesiyle kaldırımdan daha çok örtüşürse AI servisi etiketi kural
+# tabanlı olarak `vehicle_on_crosswalk` (yaya_gecidi_ihlali) seviyesine yükseltir.
 
 segment_classes:
   0: background

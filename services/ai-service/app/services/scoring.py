@@ -83,7 +83,9 @@ def promote_crosswalk_violations(
             and crosswalk_ratio >= threshold
             and crosswalk_ratio > sidewalk_ratio
         ):
-            promoted.append(replace(detection, label="vehicle_on_crosswalk", class_id=1))
+            # Sınıf kimliği modelin gerçek çıktısını (vehicle=0) yansıtır;
+            # yalnızca ihlal etiketi yaya geçidine yükseltilir.
+            promoted.append(replace(detection, label="vehicle_on_crosswalk"))
         else:
             promoted.append(detection)
     return promoted

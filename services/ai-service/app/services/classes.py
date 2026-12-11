@@ -7,10 +7,8 @@ from pathlib import Path
 
 DEFAULT_CLASSES: tuple[str, ...] = (
     "vehicle_on_walkway",
-    "vehicle_on_crosswalk",
     "street_furniture",
     "construction_material",
-    "container_obstacle",
     "surface_defect",
 )
 
@@ -32,6 +30,8 @@ COCO_ALIASES: dict[str, str] = {
     "motorcycle": "vehicle_on_walkway",
     "bicycle": "vehicle_on_walkway",
     "bench": "street_furniture",
+    "chair": "street_furniture",
+    "dining table": "street_furniture",
     "potted plant": "street_furniture",
     "traffic light": "street_furniture",
     "fire hydrant": "street_furniture",

@@ -1,3 +1,6 @@
 [
-  "vehicle_on_walkway"
+  "vehicle_on_walkway",
+  "street_furniture",
+  "construction_material",
+  "surface_defect"
 ]

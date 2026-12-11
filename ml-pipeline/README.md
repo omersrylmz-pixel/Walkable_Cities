@@ -9,19 +9,38 @@ Veri seti hazırlama, etiket dönüşümü/doğrulama, model eğitimi, değerlen
 
 ## Eğitilmiş Modeller
 
-### Dedektör — `vehicle_on_walkway`
+### Dedektör — çok sınıflı yaya alanı ihlalleri
 
 | Özellik | Değer |
 | --- | --- |
 | Mimari | YOLO11s (Ultralytics, COCO ön eğitimli) |
-| Veri seti | Kaggle `mheilandreicenita/illegal-parking-detection` (MIT) |
-| Görsel / kutu | 6.998 görsel / 20.619 kutu (train 6.344, val 423, test 231) |
-| Sınıf | Tek sınıf: `vehicle_on_walkway` (`motorcycle` + `car` birleştirildi) |
-| Eğitim | 60 epoch üst sınırı, imgsz 640, batch 16, RTX 4070; erken durma |
-| Doğrulama (val) | mAP50 0,919 · mAP50-95 0,677 · precision 0,846 · recall 0,889 |
+| Veri seti | Kaggle illegal-parking + COCO 2017 mobilya + Genova yol hasarı + Roboflow çukur + trafik konisi |
+| Görsel / kutu | 12.813 görsel (train) / 2.023 (val) / 486 (test); train kutuları: araç 18.790, mobilya 17.573, inşaat 132, yüzey 735 |
+| Sınıflar | `vehicle_on_walkway`, `street_furniture`, `construction_material`, `surface_defect` |
+| Eğitim | 45 epoch üst sınırı (erken durma, en iyi epoch 31), imgsz 640, batch 16, RTX 4070 |
+| Doğrulama (val) | mAP50 0,644 · mAP50-95 0,414 · precision 0,683 · recall 0,612 |
 
-Dedektör, yalnızca ihlal içeren karelerle eğitildiği için tespit güveni
-birincil ihlal kanıtıdır (`SCORING_PROFILE=violation_detector`).
+Sınıf bazlı doğrulama (val, 2.023 görsel / 5.728 kutu):
+
+| Sınıf | Görsel | Kutu | Precision | Recall | mAP50 | mAP50-95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `vehicle_on_walkway` | 423 | 1.229 | 0,837 | 0,889 | **0,924** | 0,681 |
+| `street_furniture` (masa/sandalye/bank/levha) | 1.413 | 4.084 | 0,558 | 0,375 | 0,402 | 0,246 |
+| `construction_material` (koni/inşaat) | 8 | 37 | 0,796 | 0,838 | 0,848 | 0,531 |
+| `surface_defect` (çukur/çatlak) | 179 | 378 | 0,541 | 0,347 | 0,404 | 0,197 |
+
+> **Yorum:** Araç sınıfı güçlü (mAP50 0,92). Masa/sandalye sınıfı COCO
+> mobilyalarından geldiği için tespit ediliyor; ancak sokak bağlamındaki
+> çeşitlilik sınırlı olduğundan mAP50 ~0,40. Yüzey bozulması ve inşaat
+> malzemesi örnek sayısı az olduğu için geliştirilmeye açık zayıf sınıflardır.
+> Bunlar ihlal kararında güven eşiğiyle birlikte kullanılır; düşük güvenli
+> tespitler otomatik onaya değil manuel incelemeye düşer.
+
+Dedektör, ihlal odaklı karelerle eğitildiği için tespit güveni birincil
+ihlal kanıtıdır (`SCORING_PROFILE=violation_detector`). Yaya geçidi ihlali
+ayrı sınıf değildir: araç kutusu yaya geçidi maskesiyle kaldırımdan daha çok
+örtüşüyorsa AI servisi etiketi `vehicle_on_crosswalk` (yaya geçidi ihlali)
+seviyesine yükseltir.
 
 ### Segmenter — kaldırım maske
 
@@ -57,11 +76,9 @@ Kaldırım da yol da yoksa (ör. kapalı otopark) engel kaldırım sayılmaz.
 
 ```text
 0 vehicle_on_walkway     # kaldırım üzerinde araç
-1 vehicle_on_crosswalk   # yaya geçidinde araç
-2 street_furniture       # tabela, bank, çöp kutusu
-3 construction_material  # inşaat malzemesi, moloz
-4 container_obstacle     # konteyner, trafo
-5 surface_defect         # çukur, kırık taş
+1 street_furniture       # masa, sandalye, bank, çöp kutusu, levha
+2 construction_material  # inşaat malzemesi, koni, moloz
+3 surface_defect         # çukur, çatlak, kırık taş
 -- segmentasyon sınıfları
 0 background
 1 sidewalk
@@ -69,6 +86,9 @@ Kaldırım da yol da yoksa (ör. kapalı otopark) engel kaldırım sayılmaz.
 3 road
 4 obstacle
 ```
+
+Yaya geçidi ihlali ayrı sınıf değildir; araç sınıfı + yaya geçidi maskesi
+örtüşmesiyle kural tabanlı olarak `vehicle_on_crosswalk` etiketine yükseltilir.
 
 Sınıf -> ihlal türü -> önem eşlemesi [`configs/label_map.yaml`](configs/label_map.yaml), AI servisi için JSON karşılığı [`configs/classes.example.json`](configs/classes.example.json) dosyasındadır.
 
@@ -171,10 +191,10 @@ güvenilir değil. Bu yüzden `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` kuralı devrede
 kaldırım kanıtı yoksa yüksek skor bile manual incelemeye düşer. Üretimde
 segmenter'ı kendi (Türkiye) kaldırım verisiyle ince ayar yapmak yol haritasındadır.
 
-> **Kapsam sınırı:** Model tek sınıf (`vehicle_on_walkway`) tanır. Kaldırıma
-> konan sandalye/masa/tabela gibi nesneler bu sınıflar arasında **değildir** ve
-> tespit edilmez (ölçümde 0 kutu). Bu nesneler için ayrı bir "engel" sınıfı ve
-> veri seti gerekir.
+> **Kapsam:** Model artık 4 sınıf tanır; kaldırıma konan masa/sandalye
+> (`street_furniture`), inşaat malzemesi (`construction_material`) ve yüzey
+> bozulması (`surface_defect`) da tespit edilir. Bu sınıfların gerçek dünya
+> başarımı aşağıda ayrıca ölçülmüştür.
 
 ## Uçtan Uca Doğrulama
 

@@ -49,12 +49,12 @@ interface ModelsResponse {
 }
 
 const TRAINING = [
-  { label: 'Doğrulama mAP50', value: '0,919' },
-  { label: 'mAP50-95', value: '0,677' },
-  { label: 'Kesinlik (precision)', value: '0,846' },
-  { label: 'Duyarlılık (recall)', value: '0,889' },
-  { label: 'Eğitim görseli', value: '6.998' },
-  { label: 'Etiketli kutu', value: '20.619' },
+  { label: 'Doğrulama mAP50', value: '0,644' },
+  { label: 'mAP50-95', value: '0,414' },
+  { label: 'Kesinlik (precision)', value: '0,683' },
+  { label: 'Duyarlılık (recall)', value: '0,612' },
+  { label: 'Eğitim görseli', value: '12.813' },
+  { label: 'Etiketli kutu', value: '50.481' },
 ];
 
 const VIOLATION_LABELS: Record<string, string> = {
@@ -70,7 +70,6 @@ const CLASS_LABELS: Record<string, string> = {
   vehicle_on_crosswalk: 'Yaya geçidinde araç',
   street_furniture: 'Mobilya / sabit engel',
   construction_material: 'İnşaat / geçici engel',
-  container_obstacle: 'Konteyner / trafo',
   surface_defect: 'Yüzey bozulması',
 };
 
@@ -175,9 +174,9 @@ export function SandboxClient() {
                 <ShieldCheck aria-hidden="true" className="h-5 w-5" />
               </span>
               <div>
-                <CardTitle>Eğitilmiş model — YOLO11s</CardTitle>
+                <CardTitle>Eğitilmiş model — YOLO11s (4 sınıf)</CardTitle>
                 <CardDescription>
-                  Kaggle <em>illegal-parking-detection</em> (MIT lisansı) veri setiyle eğitildi.
+                  Kaggle illegal-parking, COCO mobilya, Genova yol hasarı ve çukur veri setleriyle eğitildi.
                 </CardDescription>
               </div>
             </div>

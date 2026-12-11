@@ -70,6 +70,11 @@ OUTDOOR_WORDS = (
     "bench",
 )
 
+# COCO mobilya görsellerinde araçlar bulunur ama etiketlenmez. Bunları
+# `vehicle_on_walkway` (class 0) olarak eklemek, modelin sokak sahnesindeki
+# aracı "arka plan" sanıp bastırmasını önler.
+COCO_VEHICLES = {"car", "truck", "bus", "motorcycle", "bicycle"}
+
 # Genova sınıf kodları -> yüzey bozulması (manhole/patch hariç)
 ROAD_DAMAGE_CODES = {"D00", "D10", "D20", "D30", "D40"}
 
@@ -144,8 +149,10 @@ def prepare_coco(limit_train: int) -> tuple[list[tuple[Path, list[list[float]]]]
 
     train_images = {img["id"]: img for img in train["images"]}
     train_boxes = coco_boxes(train, COCO_FURNITURE, train_images)
+    train_vehicles = coco_boxes(train, COCO_VEHICLES, train_images)
     val_images = {img["id"]: img for img in val["images"]}
     val_boxes = coco_boxes(val, COCO_FURNITURE, val_images)
+    val_vehicles = coco_boxes(val, COCO_VEHICLES, val_images)
 
     outdoor: list[int] = []
     other: list[int] = []
@@ -186,16 +193,23 @@ def prepare_coco(limit_train: int) -> tuple[list[tuple[Path, list[list[float]]]]
     with ThreadPoolExecutor(max_workers=24) as pool:
         paths = list(pool.map(fetch, selected))
 
+    def tagged(furniture: dict, vehicles: dict, image_id: int) -> list[tuple[int, float, float, float, float]]:
+        return [(1, *box) for box in furniture.get(image_id, [])] + [
+            (0, *box) for box in vehicles.get(image_id, [])
+        ]
+
     train_rows = [
-        (path, train_boxes[image_id])
+        (path, tagged(train_boxes, train_vehicles, image_id))
         for image_id, path in zip(selected, paths, strict=False)
         if path is not None
     ]
     val_rows = [
-        (val_dir / image["file_name"], val_boxes[image_id])
+        (val_dir / image["file_name"], tagged(val_boxes, val_vehicles, image_id))
         for image_id, image in val_images.items()
         if image_id in val_boxes and (val_dir / image["file_name"]).exists()
     ]
+    vehicle_boxes = sum(len(vehicles) for vehicles in train_vehicles.values())
+    log(f"COCO araç kutuları: train'de {vehicle_boxes} kutu eklendi (kısmi etiket önlemi)")
     return train_rows, val_rows
 
 
@@ -323,6 +337,16 @@ def prepare_potholes() -> tuple[list, list, list]:
 
 
 def copy_split(rows, split: str, class_id: int, prefix: str) -> int:
+    """Tek sınıflı satırları yazar: rows = (path, [(cx, cy, w, h), ...])."""
+    tagged = [
+        (path, [(class_id, cx, cy, w, h) for cx, cy, w, h in boxes])
+        for path, boxes in rows
+    ]
+    return copy_split_multi(tagged, split, prefix)
+
+
+def copy_split_multi(rows, split: str, prefix: str) -> int:
+    """Sınıf etiketli satırları yazar: rows = (path, [(class_id, cx, cy, w, h), ...])."""
     images_dir = PROCESSED / "images" / split
     labels_dir = PROCESSED / "labels" / split
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -337,7 +361,10 @@ def copy_split(rows, split: str, class_id: int, prefix: str) -> int:
             except OSError:
                 shutil.copyfile(path, target_image)
         label_path = labels_dir / f"{Path(name).stem}.txt"
-        lines = [f"{class_id} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}" for cx, cy, w, h in boxes]
+        lines = [
+            f"{class_id} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}"
+            for class_id, cx, cy, w, h in boxes
+        ]
         label_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         written += 1
     return written
@@ -397,8 +424,8 @@ def main(argv: list[str]) -> int:
 
     if not args.skip_coco:
         coco_train, coco_val = prepare_coco(args.limit_coco)
-        counts["coco_train"] = copy_split(coco_train, "train", 1, "coco")
-        counts["coco_val"] = copy_split(coco_val, "val", 1, "coco")
+        counts["coco_train"] = copy_split_multi(coco_train, "train", "coco")
+        counts["coco_val"] = copy_split_multi(coco_val, "val", "coco")
         log(f"COCO mobilya: {counts['coco_train']} train / {counts['coco_val']} val")
 
     if not args.skip_road:

@@ -49,10 +49,10 @@ interface ModelsResponse {
 }
 
 const TRAINING = [
-  { label: 'Doğrulama mAP50', value: '0,644' },
-  { label: 'mAP50-95', value: '0,414' },
+  { label: 'Doğrulama mAP50', value: '0,615' },
+  { label: 'mAP50-95', value: '0,387' },
   { label: 'Kesinlik (precision)', value: '0,683' },
-  { label: 'Duyarlılık (recall)', value: '0,612' },
+  { label: 'Duyarlılık (recall)', value: '0,568' },
   { label: 'Eğitim görseli', value: '12.813' },
   { label: 'Etiketli kutu', value: '50.481' },
 ];

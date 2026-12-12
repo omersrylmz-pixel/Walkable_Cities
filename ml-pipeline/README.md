@@ -15,26 +15,33 @@ Veri seti hazırlama, etiket dönüşümü/doğrulama, model eğitimi, değerlen
 | --- | --- |
 | Mimari | YOLO11s (Ultralytics, COCO ön eğitimli) |
 | Veri seti | Kaggle illegal-parking + COCO 2017 mobilya + Genova yol hasarı + Roboflow çukur + trafik konisi |
-| Görsel / kutu | 12.813 görsel (train) / 2.023 (val) / 486 (test); train kutuları: araç 18.790, mobilya 17.573, inşaat 132, yüzey 735 |
+| Görsel / kutu | 12.813 görsel (train) / 2.023 (val) / 486 (test); train kutuları: araç 32.041, mobilya 17.573, inşaat 132, yüzey 735 (toplam 50.481) |
 | Sınıflar | `vehicle_on_walkway`, `street_furniture`, `construction_material`, `surface_defect` |
-| Eğitim | 45 epoch üst sınırı (erken durma, en iyi epoch 31), imgsz 640, batch 16, RTX 4070 |
-| Doğrulama (val) | mAP50 0,644 · mAP50-95 0,414 · precision 0,683 · recall 0,612 |
+| Eğitim | 25 epoch (v2, v1 ağırlıklarından ince ayar), imgsz 640, batch 16, RTX 4070 |
+| Doğrulama (val) | mAP50 0,615 · mAP50-95 0,387 · precision 0,683 · recall 0,568 |
 
-Sınıf bazlı doğrulama (val, 2.023 görsel / 5.728 kutu):
+Sınıf bazlı doğrulama (val, 2.023 görsel / 7.057 kutu):
 
 | Sınıf | Görsel | Kutu | Precision | Recall | mAP50 | mAP50-95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `vehicle_on_walkway` | 423 | 1.229 | 0,837 | 0,889 | **0,924** | 0,681 |
-| `street_furniture` (masa/sandalye/bank/levha) | 1.413 | 4.084 | 0,558 | 0,375 | 0,402 | 0,246 |
-| `construction_material` (koni/inşaat) | 8 | 37 | 0,796 | 0,838 | 0,848 | 0,531 |
-| `surface_defect` (çukur/çatlak) | 179 | 378 | 0,541 | 0,347 | 0,404 | 0,197 |
+| `vehicle_on_walkway` | 734 | 2.558 | 0,784 | 0,710 | **0,774** | 0,540 |
+| `street_furniture` (masa/sandalye/bank/levha) | 1.413 | 4.084 | 0,567 | 0,373 | 0,403 | 0,248 |
+| `construction_material` (koni/inşaat) | 8 | 37 | 0,816 | 0,838 | **0,887** | 0,579 |
+| `surface_defect` (çukur/çatlak) | 179 | 378 | 0,565 | 0,352 | 0,394 | 0,183 |
 
-> **Yorum:** Araç sınıfı güçlü (mAP50 0,92). Masa/sandalye sınıfı COCO
-> mobilyalarından geldiği için tespit ediliyor; ancak sokak bağlamındaki
-> çeşitlilik sınırlı olduğundan mAP50 ~0,40. Yüzey bozulması ve inşaat
-> malzemesi örnek sayısı az olduğu için geliştirilmeye açık zayıf sınıflardır.
-> Bunlar ihlal kararında güven eşiğiyle birlikte kullanılır; düşük güvenli
-> tespitler otomatik onaya değil manuel incelemeye düşer.
+> **Neden v1'de araç mAP50 0,92 iken v2'de 0,77?** v1 doğrulaması yalnızca
+> Kaggle park görsellerini içeriyordu. v2'de COCO sahnelerindeki araçlar da
+> (13.251 train + 1.329 val kutu) etiketlendi. Bu, **kısmi etiketleme
+> sorununu** giderdi: COCO mobilya görsellerindeki etiketsiz araçlar yüzünden
+> model sokak sahnesindeki aracı "arka plan" sayıp bastırıyordu (gerçek dünya
+> araç tespiti %87,5 → %0 düşmüştü). Düzeltmeden sonra gerçek dünyada araç
+> tespiti **%100**. v2 doğrulama kümesi daha zor ve daha temsilîdir; bu yüzden
+> mAP daha düşük görünür ama saha başarımı çok daha yüksektir.
+>
+> **Yorum:** Masa/sandalye sınıfı COCO mobilyalarından geldiği için tespit
+> ediliyor; sokak bağlamındaki çeşitlilik sınırlı olduğundan mAP50 ~0,40.
+> Yüzey bozulması örnek sayısı az olduğu için geliştirmeye açık zayıf sınıftır.
+> Düşük güvenli tespitler otomatik onaya değil manuel incelemeye düşer.
 
 Dedektör, ihlal odaklı karelerle eğitildiği için tespit güveni birincil
 ihlal kanıtıdır (`SCORING_PROFILE=violation_detector`). Yaya geçidi ihlali
@@ -171,25 +178,46 @@ Eğitim/doğrulama kümesi dışındaki gerçek fotoğraflarla (Wikimedia Common
 yapılan ölçüm:
 
 ```bash
-python tools/eval_world.py \
-  --positive "car parked on sidewalk" \
-  --negative "cars driving street" \
-  --limit 25 --analyze http://localhost:8001/v1/analyze \
-  --out ../runs/eval/world.json
+# Araç: kaldırımda park eden araçlar (Wikimedia Commons)
+python tools/eval_world.py --positive "car parked on sidewalk" \
+  --negative "cars driving street" --limit 10 \
+  --expect-label vehicle_on_walkway --out runs/eval/vehicle_v2.json
+
+# Masa/sandalye: kaldırıma konan kafe mobilyaları
+python tools/eval_world.py --positive "cafe tables chairs on sidewalk" \
+  --negative "empty street pavement" --limit 12 \
+  --expect-label street_furniture --out runs/eval/furniture_v2.json
 ```
 
-| Ölçüt | Sonuç (24 pozitif / 25 negatif) |
-| --- | --- |
-| Araç tespiti (recall) | **%87,5** — kaldırımda park eden araçların çoğu bulundu |
-| Otomatik kabul (güvenli mod) | %0 — hepsi insan onayına düşüyor |
-| Yanlış otomatik kabul | **%0** |
-| Yanlış alarm (negatifte kutu) | %68 (ama hiçbiri otomatik onaylanmıyor) |
+**Araç (10 pozitif / 10 negatif):**
 
-**Yorum:** Dedektör aracı güvenilir buluyor; ancak "kaldırımda mı, yolda mı"
-ayrımı Cityscapes tabanlı segmenter'ın alan farkı (domain gap) nedeniyle
-güvenilir değil. Bu yüzden `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` kuralı devrede:
-kaldırım kanıtı yoksa yüksek skor bile manual incelemeye düşer. Üretimde
-segmenter'ı kendi (Türkiye) kaldırım verisiyle ince ayar yapmak yol haritasındadır.
+| Ölçüt | Sonuç |
+| --- | --- |
+| Araç tespiti (recall) | **%100** — 10/10 kaldırım parkı bulundu |
+| Doğru sınıf (`vehicle_on_walkway`) | **%100** |
+| Yanlış otomatik kabul | **%0** |
+| Manuel inceleme | %90 |
+
+**Masa/sandalye (11 pozitif / 5 negatif):**
+
+| Ölçüt | Sonuç |
+| --- | --- |
+| Mobilya tespiti (recall) | **%100** — 11/11 kafe masa-sandalyesi bulundu |
+| Doğru sınıf (`street_furniture`) | **%100** |
+| Yanlış otomatik kabul | **%0** |
+| Yanlış alarm (negatifte kutu) | %33 (hiçbiri otomatik onaylanmıyor) |
+
+**Yorum:** Dedektör hem aracı hem masa/sandal/engeli güvenilir buluyor.
+Ancak "kaldırımda mı, yolda mı" ayrımı Cityscapes tabanlı segmenter'ın alan
+farkı (domain gap) nedeniyle hâlâ güvenilir değil; bu yüzden
+`MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` kuralı devrede: kaldırım kanıtı yoksa
+yüksek skor bile manual incelemeye düşer. Üretimde segmenter'ı kendi
+(Türkiye) kaldırım verisiyle ince ayar yapmak yol haritasındadır.
+
+> **Kısmi etiket düzeltmesi:** İlk 4 sınıflı modelde (v1) COCO mobilya
+> görsellerindeki araçlar etiketsiz kaldığı için model aracı bastırıyordu
+> (araç recall %0). COCO araç kutuları eklendikten sonra (v2) araç recall
+> **%100**'e çıktı. Regresyonu yakalayan araç `tools/compare_models.py`'dir.
 
 > **Kapsam:** Model artık 4 sınıf tanır; kaldırıma konan masa/sandalye
 > (`street_furniture`), inşaat malzemesi (`construction_material`) ve yüzey

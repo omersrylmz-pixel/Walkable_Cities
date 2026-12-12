@@ -23,7 +23,7 @@ const out = getArg('out', 'shot.png');
 const width = Number(getArg('width', '1440'));
 const height = Number(getArg('height', '1600'));
 const base = getArg('base', 'http://127.0.0.1:3002');
-const port = Number(getArg('port', '9333'));
+const port = Number(getArg('port', String(9300 + Math.floor(Math.random() * 500))));
 const upload = getArg('upload', null);
 
 async function waitForDevtools() {
@@ -40,6 +40,15 @@ async function waitForDevtools() {
 }
 
 async function main() {
+  // Aynı QR portunu kullanan eski/zombi Edge süreçleri yeni oturuma
+  // bağlanmayı engelleyebiliyor; başlamadan önce temizle.
+  try {
+    await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) });
+    console.warn(`Uyarı: ${port} portunda zaten bir DevTools oturumu var; bayat oturum olabilir.`);
+  } catch {
+    // port boş, beklenen durum
+  }
+
   const browser = spawn(
     EDGE,
     [
@@ -64,6 +73,10 @@ async function main() {
     if (message.id && pending.has(message.id)) {
       pending.get(message.id)(message);
       pending.delete(message.id);
+      return;
+    }
+    if (message.method === 'Network.loadingFailed') {
+      console.error('ağ hatası:', message.params.errorText);
     }
   });
 
@@ -132,7 +145,12 @@ async function main() {
   console.log(`kaydedildi: ${out}`);
 
   ws.close();
-  browser.kill();
+  // Chromium alt süreçleri çoğu zaman ana PID ile ölmüyor; ağacı zorla kapat.
+  try {
+    spawn('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
+  } catch {
+    browser.kill();
+  }
 }
 
 main().catch((error) => {

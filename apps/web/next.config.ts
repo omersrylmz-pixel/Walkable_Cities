@@ -3,6 +3,10 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Geliştirme sırasında QA betiği (`scripts/panel-shot.mjs`) sayfayı
+  // 127.0.0.1 üzerinden açar. Next.js dev sunucusu farklı origin'den gelen
+  // istekleri reddettiği için bu origin'i açıkça izinli listeye ekliyoruz.
+  allowedDevOrigins: ['127.0.0.1', 'localhost'],
   async headers() {
     return [
       {

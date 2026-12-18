@@ -155,7 +155,7 @@ def test_models_endpoint_describes_registry(client: TestClient) -> None:
     body = response.json()
     assert body["backend"] == "heuristic"
     assert body["ready"] is True
-    assert [model["role"] for model in body["models"]] == ["detector", "segmenter"]
+    assert [model["role"] for model in body["models"]] == ["detector", "segmenter", "crosswalk"]
     assert all(model["loaded"] is False for model in body["models"])
     assert all(model["error"] for model in body["models"])
     assert body["decisionThresholds"] == {"autoAccept": 0.85, "manualReview": 0.6}

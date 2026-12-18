@@ -286,6 +286,110 @@ def test_crosswalk_promotion_requires_more_crosswalk_than_sidewalk() -> None:
     assert promoted[0].label == "vehicle_on_walkway"
 
 
+def test_surface_defect_uses_ground_support_instead_of_obstruction() -> None:
+    # Bozuk kaldırım: tespit güveni yüksek, kutu kaldırım/yol üzerinde.
+    # Kapsama (engelleme) düşük olsa bile skor otomatik kabul bandına ulaşmalı.
+    defect = Detection(
+        label="surface_defect",
+        class_id=3,
+        confidence=0.90,
+        x1=0,
+        y1=0,
+        x2=20,
+        y2=20,
+    )
+
+    score = fuse_score(
+        [defect],
+        overlap_ratio=0.0,
+        obstruction_ratio=0.0,
+        severities=[3],
+        profile="violation_detector",
+        surface_support_ratio=1.0,
+    )
+
+    # 0.65*0.90 + 0.20*1.0 + 0.15*(3/5) = 0.585 + 0.20 + 0.09 = 0.875
+    assert score == pytest.approx(0.875, abs=1e-3)
+    assert score >= 0.85
+
+
+def test_surface_defect_score_penalized_without_ground_support() -> None:
+    defect = Detection(
+        label="surface_defect",
+        class_id=3,
+        confidence=0.90,
+        x1=0,
+        y1=0,
+        x2=20,
+        y2=20,
+    )
+
+    score = fuse_score(
+        [defect],
+        overlap_ratio=0.0,
+        obstruction_ratio=0.0,
+        severities=[3],
+        profile="violation_detector",
+        surface_support_ratio=0.0,
+    )
+
+    # 0.585 + 0 + 0.09 = 0.675 -> manuel inceleme bandı, otomatik kabul değil
+    assert score == pytest.approx(0.675, abs=1e-3)
+    assert 0.60 <= score < 0.85
+
+
+def test_surface_defect_profile_not_used_when_vehicle_also_detected() -> None:
+    defect = Detection(
+        label="surface_defect", class_id=3, confidence=0.9, x1=0, y1=0, x2=20, y2=20
+    )
+    vehicle = Detection(
+        label="vehicle_on_walkway", class_id=0, confidence=0.9, x1=0, y1=0, x2=20, y2=20
+    )
+
+    score = fuse_score(
+        [defect, vehicle],
+        overlap_ratio=0.0,
+        obstruction_ratio=0.0,
+        severities=[3, 4],
+        profile="violation_detector",
+        surface_support_ratio=1.0,
+    )
+
+    # İhlal profili: 0.70*0.9 + 0.10*0 + 0.20*(4/5) = 0.79
+    assert score == pytest.approx(0.79, abs=1e-3)
+
+
+def test_surface_defect_high_score_with_ground_evidence_is_auto_accepted() -> None:
+    decision = decide(
+        0.90,
+        auto_accept=0.85,
+        manual_review=0.60,
+        detection_count=1,
+        overlap_ratio=0.0,  # kaldırım maskesi bozulmayı kaçırmış olabilir
+        min_overlap_for_auto_accept=0.15,
+        evidence_ratio=0.72,  # ama zemin (kaldırım/yol) örtüşmesi güçlü
+        evidence_label="yüzey (kaldırım/yol) örtüşmesi",
+    )
+
+    assert decision.outcome == "auto_accept"
+
+
+def test_surface_defect_high_score_without_ground_evidence_stays_manual() -> None:
+    decision = decide(
+        0.90,
+        auto_accept=0.85,
+        manual_review=0.60,
+        detection_count=1,
+        overlap_ratio=0.0,
+        min_overlap_for_auto_accept=0.15,
+        evidence_ratio=0.04,
+        evidence_label="yüzey (kaldırım/yol) örtüşmesi",
+    )
+
+    assert decision.outcome == "manual_review"
+    assert "yüzey (kaldırım/yol) örtüşmesi" in decision.reason
+
+
 def test_crosswalk_promotion_ignores_non_vehicle_classes() -> None:
     furniture = Detection(
         label="street_furniture",

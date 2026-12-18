@@ -40,7 +40,11 @@ from app.services.scoring import (
     promote_crosswalk_violations,
     temperature_scale,
 )
-from app.services.segmenter import OnnxSegmenter
+from app.services.segmenter import (
+    OnnxCrosswalkSegmenter,
+    OnnxSegmenter,
+    merge_crosswalk_mask,
+)
 
 #: İstenen request id üst sınırı (başlıktan gelen değerler için).
 MAX_REQUEST_ID_LENGTH = 64
@@ -60,6 +64,11 @@ class Analyzer:
         )
         self._segmenter = (
             OnnxSegmenter(registry.segmenter, settings) if registry.segmenter else None
+        )
+        self._crosswalk = (
+            OnnxCrosswalkSegmenter(registry.crosswalk, settings)
+            if registry.crosswalk
+            else None
         )
 
     def analyze(
@@ -100,6 +109,15 @@ class Analyzer:
             segmentation = heuristic_segment(image.rgb)
             segmenter_ms = _elapsed_ms(segmenter_start)
 
+        # Ayrı yaya geçidi modeli (varsa) Cityscapes'ın ölü crosswalk kanalının
+        # yerine geçit maskesini üretir; kaldırım/yürünebilir alan buna göre
+        # yeniden birleştirilir.
+        if self._crosswalk is not None:
+            crosswalk_start = time.perf_counter()
+            crosswalk_mask = self._crosswalk.segment_mask(image.rgb)
+            segmentation = merge_crosswalk_mask(segmentation, crosswalk_mask)
+            segmenter_ms = round(segmenter_ms + _elapsed_ms(crosswalk_start), 2)
+
         postprocess_start = time.perf_counter()
 
         detections = _stable_sort(detections)
@@ -117,6 +135,32 @@ class Analyzer:
 
         overlap = compute_overlap(detections, segmentation.walkable)
 
+        # Yüzey bozulması kanıtı: Cityscapes bozuk kaldırımı sıklıkla "road"
+        # olarak sınıflandırdığı için zemin = yürünebilir alan | yol.
+        ground = (
+            segmentation.walkable | segmentation.road
+            if segmentation.road is not None
+            else segmentation.walkable
+        )
+        ground_overlaps = box_overlap_ratios(detections, ground)
+        surface_support = max(
+            (
+                ratio
+                for detection, ratio in zip(detections, ground_overlaps, strict=False)
+                if detection.label == "surface_defect"
+            ),
+            default=0.0,
+        )
+        has_surface = any(
+            detection.label == "surface_defect" for detection in detections
+        )
+        if has_surface and surface_support > overlap.overlap_ratio:
+            evidence_ratio = surface_support
+            evidence_label = "yüzey (kaldırım/yol) örtüşmesi"
+        else:
+            evidence_ratio = overlap.overlap_ratio
+            evidence_label = "kaldırım örtüşmesi"
+
         rules = [rule_for(detection.label) for detection in detections]
         severities = [severity for _, severity in rules]
 
@@ -126,6 +170,7 @@ class Analyzer:
             overlap.obstruction_ratio,
             severities,
             profile=self.settings.scoring_profile,
+            surface_support_ratio=surface_support if has_surface else None,
         )
         calibrated_score = temperature_scale(raw_score, self.settings.score_temperature)
         decision = decide(
@@ -135,6 +180,8 @@ class Analyzer:
             detection_count=len(detections),
             overlap_ratio=overlap.overlap_ratio,
             min_overlap_for_auto_accept=self.settings.min_overlap_for_auto_accept,
+            evidence_ratio=evidence_ratio,
+            evidence_label=evidence_label,
         )
 
         detection_outputs = [

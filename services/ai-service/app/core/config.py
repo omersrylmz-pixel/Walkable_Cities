@@ -28,11 +28,16 @@ class Settings(BaseSettings):
     model_dir: str = "./models"
     detector_model_file: str = "detector.onnx"
     segmenter_model_file: str = "segmenter.onnx"
+    crosswalk_model_file: str = "crosswalk.onnx"
 
     # Model sözleşmesi
     detector_output_format: Literal["yolo", "detr"] = "yolo"
     detector_input_size: int = 640
     segmenter_input_size: int = 512
+    crosswalk_input_size: int = 512
+    #: Yaya geçidi (YOLO-seg) tespit güven eşiği ve maske piksel eşiği.
+    crosswalk_confidence_threshold: float = 0.25
+    crosswalk_mask_threshold: float = 0.5
     detector_confidence_threshold: float = 0.25
     detector_iou_threshold: float = 0.45
     max_detections: int = 50
@@ -102,6 +107,10 @@ class Settings(BaseSettings):
     @property
     def segmenter_path(self) -> Path:
         return Path(self.model_dir) / self.segmenter_model_file
+
+    @property
+    def crosswalk_path(self) -> Path:
+        return Path(self.model_dir) / self.crosswalk_model_file
 
     @property
     def classes_path(self) -> Path:

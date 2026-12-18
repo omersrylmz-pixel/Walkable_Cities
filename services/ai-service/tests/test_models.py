@@ -13,7 +13,12 @@ import pytest
 
 from app.core.config import Settings
 from app.services.detector import OnnxDetector
-from app.services.segmenter import OnnxSegmenter
+from app.services.segmenter import (
+    OnnxCrosswalkSegmenter,
+    OnnxSegmenter,
+    Segmentation,
+    merge_crosswalk_mask,
+)
 
 
 class _FakeSession:
@@ -195,6 +200,95 @@ def test_segmenter_accepts_class_index_output() -> None:
     assert result.sidewalk_ratio == pytest.approx(0.5)
     assert result.crosswalk_ratio == pytest.approx(0.25)
     assert result.walkable_area_ratio == pytest.approx(0.75)
+
+
+def test_crosswalk_decoder_builds_mask_from_protomask_coefficients() -> None:
+    # Tek sınıf, 2 protomask: [1, 4+1+2, A] tespit + [1, 2, h, w] protomask
+    pred = np.zeros((1, 7, 2), dtype=np.float32)
+    pred[0, 4, 0] = 0.90  # tutulacak aday (eşiğin üzerinde)
+    pred[0, 4, 1] = 0.10  # eşiğin altında -> maskeye katılmamalı
+    pred[0, 5, 0] = 1.0  # 1. protomask katsayısı
+    pred[0, 5, 1] = 1.0
+    protos = np.zeros((1, 2, 4, 4), dtype=np.float32)
+    protos[0, 0, :, :] = 12.0  # güçlü pozitif logit (sigmoide ~1)
+
+    mask = OnnxCrosswalkSegmenter.decode_masks(
+        pred, protos, size=8, confidence=0.25, mask_threshold=0.5
+    )
+
+    assert mask.shape == (8, 8)
+    assert mask.dtype == bool
+    assert bool(mask.all()) is True
+
+    # Hiçbir aday eşiği geçmezse boş maske döner.
+    empty = OnnxCrosswalkSegmenter.decode_masks(
+        pred, protos, size=8, confidence=0.95, mask_threshold=0.5
+    )
+    assert empty.shape == (8, 8)
+    assert bool(empty.any()) is False
+
+
+def test_crosswalk_decoder_thresholds_low_sigmoid_masks() -> None:
+    pred = np.zeros((1, 7, 1), dtype=np.float32)
+    pred[0, 4, 0] = 0.9
+    pred[0, 5, 0] = 1.0
+    protos = np.zeros((1, 2, 4, 4), dtype=np.float32)
+    protos[0, 0, :, :] = -12.0  # sigmoid ~0 -> maske yok
+
+    mask = OnnxCrosswalkSegmenter.decode_masks(
+        pred, protos, size=8, confidence=0.25, mask_threshold=0.5
+    )
+
+    assert bool(mask.any()) is False
+
+
+def test_crosswalk_segmenter_crops_letterbox_padding() -> None:
+    # 8x4 görsel, 4x4 kare giriş: ölçek 0.5, pad_y = 1, geçerli satırlar [1:3]
+    pred = np.zeros((1, 6, 1), dtype=np.float32)
+    pred[0, 4, 0] = 0.9
+    pred[0, 5, 0] = 1.0
+    protos = np.full((1, 1, 4, 4), -12.0, dtype=np.float32)
+    protos[0, 0, 1:3, :] = 12.0
+
+    model = _FakeModel([pred, protos], ("output0", "output1"))
+    segmenter = OnnxCrosswalkSegmenter(
+        model,
+        _settings(crosswalk_input_size=4, crosswalk_confidence_threshold=0.25),
+    )
+
+    mask = segmenter.segment_mask(np.full((4, 8, 3), 128, dtype=np.uint8))
+
+    assert model.last_input is not None
+    assert model.last_input.shape == (1, 3, 4, 4)
+    assert mask.shape == (4, 8)
+    assert bool(mask.all()) is True
+
+
+def test_merge_crosswalk_mask_reassigns_sidewalk_pixels() -> None:
+    sidewalk = np.zeros((4, 4), dtype=bool)
+    sidewalk[2:, :] = True  # alt yarı kaldırım
+    road = np.zeros((4, 4), dtype=bool)
+    road[2:, :] = True
+    base = Segmentation(
+        walkable=sidewalk,
+        sidewalk_ratio=0.5,
+        crosswalk_ratio=0.0,
+        obstacle_ratio=0.0,
+        sidewalk=sidewalk,
+        crosswalk=np.zeros((4, 4), dtype=bool),
+        road=road,
+    )
+    crosswalk = np.zeros((4, 4), dtype=bool)
+    crosswalk[:, :2] = True  # sol yarı yaya geçidi (segmenter bunu kaldırım/yol sanmış)
+
+    merged = merge_crosswalk_mask(base, crosswalk)
+
+    assert merged.crosswalk_ratio == pytest.approx(0.5)
+    assert merged.sidewalk_ratio == pytest.approx(0.25)  # sağ alt çeyrek
+    assert merged.walkable_area_ratio == pytest.approx(0.75)
+    assert bool(merged.sidewalk[3, 0]) is False  # geçit kaldırımdan çıkarıldı
+    assert bool(merged.road[3, 0]) is False  # yol maskesinden de çıkarıldı
+    assert bool(merged.walkable[3, 0]) is True
 
 
 def test_registry_reports_onnx_backend_when_only_detector_is_loaded() -> None:

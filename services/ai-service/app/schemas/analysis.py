@@ -11,7 +11,7 @@ from pydantic.alias_generators import to_camel
 
 DecisionOutcome = Literal["auto_accept", "manual_review", "auto_reject"]
 Backend = Literal["onnx", "heuristic"]
-ModelRole = Literal["detector", "segmenter"]
+ModelRole = Literal["detector", "segmenter", "crosswalk"]
 
 
 class ApiModel(BaseModel):

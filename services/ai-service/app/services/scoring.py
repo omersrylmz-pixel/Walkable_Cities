@@ -24,6 +24,16 @@ VIOLATION_WEIGHT_CONFIDENCE = 0.70
 VIOLATION_WEIGHT_COVERAGE = 0.10
 VIOLATION_WEIGHT_SEVERITY = 0.20
 
+#: Yüzey bozulması (`surface_defect`) için skor ağırlıkları (toplam 1.0).
+#: Yüzey bozulması yürünebilir alanı "kaplamaz"; bu yüzden kapsama/engelleme
+#: oranı yerine bozulmanın zemin (kaldırım/yol) üzerinde olma kanıtı kullanılır.
+SURFACE_WEIGHT_CONFIDENCE = 0.65
+SURFACE_WEIGHT_PLACEMENT = 0.20
+SURFACE_WEIGHT_SEVERITY = 0.15
+
+#: Yüzey kanıtı profiline giren sınıf etiketi.
+SURFACE_DEFECT_LABEL = "surface_defect"
+
 #: Kullanılabilir skor profilleri.
 SCORING_PROFILES = ("placement_fusion", "violation_detector")
 
@@ -155,6 +165,7 @@ def fuse_score(
     severities: list[int] | None = None,
     *,
     profile: str = "placement_fusion",
+    surface_support_ratio: float | None = None,
 ) -> float:
     """Tespit güveni, konum, kapsama ve ağırlıktan 0–1 skor üretir.
 
@@ -164,6 +175,10 @@ def fuse_score(
     `profile="violation_detector"`: yalnızca ihlal görselleriyle eğitilmiş
     dedektörler için; tespit güveni birincil kanıttır ve segmenter konumu
     skoru sertçe bastırmaz (alan farkı/domain gap'e dayanıklı).
+
+    Tüm tespitler `surface_defect` ise sınıf-duyarlı yüzey profili kullanılır:
+    kapsama (yürünebilir alanın ne kadarı engellendi) yerine bozulmanın zemin
+    üzerindeki konum kanıtı (`surface_support_ratio`) skora girer.
     """
     if profile not in SCORING_PROFILES:
         raise ValueError(f"Bilinmeyen skor profili: {profile}")
@@ -176,6 +191,16 @@ def fuse_score(
     max_severity = max(severity_values) if severity_values else 3
     severity_factor = min(1.0, max_severity / 5.0)
     coverage_factor = min(1.0, obstruction_ratio / COVERAGE_SATURATION)
+
+    if all(detection.label == SURFACE_DEFECT_LABEL for detection in detections):
+        support = overlap_ratio if surface_support_ratio is None else surface_support_ratio
+        support = float(np.clip(support, 0.0, 1.0))
+        score = (
+            SURFACE_WEIGHT_CONFIDENCE * top_confidence
+            + SURFACE_WEIGHT_PLACEMENT * support
+            + SURFACE_WEIGHT_SEVERITY * severity_factor
+        )
+        return round(float(np.clip(score, 0.0, 1.0)), 4)
 
     if profile == "violation_detector":
         score = (
@@ -217,6 +242,8 @@ def decide(
     detection_count: int,
     overlap_ratio: float = 1.0,
     min_overlap_for_auto_accept: float = 0.0,
+    evidence_ratio: float | None = None,
+    evidence_label: str = "kaldırım örtüşmesi",
 ) -> Decision:
     if detection_count == 0:
         return Decision(
@@ -225,17 +252,21 @@ def decide(
             reason="Görselde engel tespit edilmedi",
         )
 
+    # Sınıf-duyarlı konum kanıtı: yüzey bozulmasında kaldırım/yol zemin
+    # örtüşmesi, diğer sınıflarda yürünebilir alan örtüşmesi kullanılır.
+    gate_ratio = overlap_ratio if evidence_ratio is None else evidence_ratio
+
     if score >= auto_accept:
         # Güvenli otomatik kabul: segmenter kaldırım kanıtı zayıfsa karar
         # insana devredilir. Aksi halde "sokakta park etmiş normal araç"
         # görselleri de otomatik onaylanır (ölçülen yanlış alarm).
-        if overlap_ratio < min_overlap_for_auto_accept:
+        if gate_ratio < min_overlap_for_auto_accept:
             return Decision(
                 outcome="manual_review",
                 status="pending_review",
                 reason=(
-                    f"Skor {score:.2f} yüksek ama kaldırım örtüşmesi "
-                    f"{overlap_ratio:.2f} < {min_overlap_for_auto_accept:.2f}; "
+                    f"Skor {score:.2f} yüksek ama {evidence_label} "
+                    f"{gate_ratio:.2f} < {min_overlap_for_auto_accept:.2f}; "
                     "konum kanıtı zayıf, insan onayı gerekli"
                 ),
             )

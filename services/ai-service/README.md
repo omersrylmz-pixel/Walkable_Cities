@@ -47,7 +47,7 @@ görsel (JPEG / PNG / WebP)
         └─> yaya geçidi tespiti (CDSet-3434 zebra YOLO11n, ONNX; opsiyonel) -> kutu maskesi
                └─> walkable = sidewalk ∪ crosswalk; crosswalk bölgesi kaldırım/yoldan çıkarılır
                      ├─> promote: kutu crosswalk ile sidewalk'tan çok örtüşüyorsa
-                     │      vehicle_on_walkway -> vehicle_on_crosswalk (eşik 0.30)
+                     │      vehicle_on_walkway -> vehicle_on_crosswalk (eşik 0.15)
                      ├─> overlap_ratio    = Σ|kutu ∩ walkable| / Σ|kutu|
                      ├─> obstruction_ratio = |∪kutu ∩ walkable| / |walkable|
                      ├─> sınıf-duyarlı skor:
@@ -200,7 +200,7 @@ Sınıf-duyarlılık: Tespitlerin **tamamı** `surface_defect` ise yüzey profil
 | `AUTO_ACCEPT_THRESHOLD` | `0.85` | Otomatik kabul eşiği |
 | `MANUAL_REVIEW_THRESHOLD` | `0.60` | Manuel inceleme alt eşiği |
 | `MIN_OVERLAP_FOR_AUTO_ACCEPT` | `0.15` | Otomatik kabul için asgari konum kanıtı (sınıf-duyarlı güvenlik kapısı) |
-| `CROSSWALK_PROMOTE_OVERLAP` | `0.30` | Aracı yaya geçidi ihlaline yükseltme için asgari geçit örtüşmesi |
+| `CROSSWALK_PROMOTE_OVERLAP` | `0.15` | Aracı yaya geçidi ihlaline yükseltme için asgari geçit örtüşmesi |
 
 ## Yerel Geliştirme
 

@@ -81,7 +81,7 @@ class Settings(BaseSettings):
 
     #: Araç kutusu yaya geçidi maskesiyle bu orandan fazla örtüşüyorsa ihlal
     #: "yaya geçidi ihlali" olarak sınıflandırılır.
-    crosswalk_promote_overlap: float = 0.30
+    crosswalk_promote_overlap: float = 0.15
 
     cors_origins: str = "http://localhost:3002,http://localhost:3001"
 

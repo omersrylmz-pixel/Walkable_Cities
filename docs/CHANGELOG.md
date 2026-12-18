@@ -2,6 +2,17 @@
 
 Bu dosya projedeki önemli değişiklikleri faz bazında özetler. Ayrıntılı geçmiş için `git log --oneline` kullanılabilir.
 
+## Yaya Geçidi Dedektörü ve Sınıf-Duyarlı Yüzey Skorlaması (2026-12-18 – 2026-12-19)
+
+- **Yaya geçidi modeli (`crosswalk-v1`):** CDSet-3434 ile YOLO11n dedektörü eğitildi; val (308 görsel / 283 kutu) mAP50 **0,993**, mAP50-95 **0,782**, P 0,970, R 0,965. `binary_testset_1770` (354 pozitif / 1.416 negatif) üzerinde eşik 0,35 ile pozitif yakalama **%87,3**, yanlış alarm **%0,8** (eşik 0,25: %87,6 / %1,4).
+- AI servisine üçüncü model rolü `crosswalk` eklendi (`OnnxCrosswalkDetector`; `CROSSWALK_MODEL_FILE`, `CROSSWALK_INPUT_SIZE=512`, `CROSSWALK_CONFIDENCE_THRESHOLD=0.35`); geçit kutuları birleşik maskeye çevrilip kaldırım/yol maskesinden çıkarılır, `walkable = sidewalk ∪ crosswalk`. Statik ONNX `[1,5,5376]` (`crosswalk.onnx`, 10,6 MB).
+- Araç yükseltme kuralı: `CROSSWALK_PROMOTE_OVERLAP` 0,30 → 0,15; `docker-compose.yml`'e crosswalk ortam değişkenleri eklendi. Saha testinde yaya geçidine taşan park aracı `vehicle_on_crosswalk` etiketiyle skor **0,90** ve `auto_accept` oldu (önce: `vehicle_on_walkway`, 0,83, `manual_review`).
+- **Sınıf-duyarlı skorlama:** Tüm tespitler `surface_defect` ise `0,65·güven + 0,20·zemin (kaldırım∪yol) örtüşmesi + 0,15·ağırlık`; `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` kapısı yüzeyde zemin örtüşmesine, diğer sınıflarda yürünebilir alan örtüşmesine bakar (gerekçe metni "yüzey (kaldırım/yol) örtüşmesi").
+- **Yüzey verisi genişletildi:** `build_multiclass_dataset.py`'ye `keremberke/pothole-segmentation` (COCO) ve RDD2022 United_States (VOC XML, D00–D40) kaynakları eklendi. `yaya_multiclass`: 16.976 train / 2.749 val / 491 test görsel; train kutuları araç 32.041, mobilya 17.573, inşaat 132, yüzey **10.200** (toplam 59.946); val yüzey 2.042.
+- Saha (Wikimedia) önce/sonra: bozuk kaldırım pozitiflerinde `surface_defect` tespiti 2/15 (%13,3) korundu, ancak Woodstock (bozuk kaldırım) vakası `auto_reject` → `manual_review` (skor 0,59 → 0,73); pozitif skor medyanı 0,427 → 0,539. Yaya geçidi pozitiflerinde `vehicle_on_crosswalk` **1/14** (önce 0/14), `crosswalkRatio>0` 0/14 → 5/14.
+- Panel `/sandbox`: yaya geçidi dedektörü metrik kartı (mAP, binary test) ve güncellenmiş veri kaynağı açıklamaları; rapor kapsamı kartları.
+- Testler: AI servisi **77 pytest**, web 34 vitest. Yüzey bozulması v3 ince ayarı başlatıldı.
+
 ## Çok Sınıflı Dedektör v2 ve Model Testi (2026-12-12 – 2026-12-18)
 
 - 4 sınıflı YOLO11s dedektör ONNX olarak yayında: `vehicle_on_walkway`, `street_furniture` (masa-sandalye dahil), `construction_material`, `surface_defect`.

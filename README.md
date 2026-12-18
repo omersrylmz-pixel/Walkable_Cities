@@ -74,7 +74,7 @@ Detaylı tasarım kararları için [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md
 | --- | --- | --- |
 | `apps/mobile` | React Native + Expo (TypeScript) | Yalnızca canlı kamera çekimi, GPS + zaman damgası doğrulaması, JSON/multipart paketleme, çevrimdışı kuyruk |
 | `services/api` | Node.js + Fastify + TypeScript | REST API, şema doğrulama, KVKK anonimleştirme (yüz/plaka), mükerrer kayıt kontrolü, karar yönlendirme, Supabase/PostgreSQL erişimi |
-| `services/ai-service` | Python + FastAPI + ONNX Runtime | 4 sınıflı YOLO11s nesne tespiti, kaldırım/yaya geçidi segmentasyonu, IoU/overlap ve güven skoru üretimi |
+| `services/ai-service` | Python + FastAPI + ONNX Runtime | 4 sınıflı YOLO11s nesne tespiti, SegFormer kaldırım segmentasyonu, YOLO11n yaya geçidi dedektörü, sınıf-duyarlı skor ve karar kapısı |
 | `apps/web` | Next.js + React + MapLibre GL | Belediye yönetim paneli, inceleme kuyruğu, H3 ısı haritası, Gi*/DBSCAN katmanları |
 | `infra` | PostgreSQL 16 + PostGIS + h3-pg, Docker | Şema, init script'leri, konteyner imajları, yedekleme ve migrasyon stratejisi |
 | `ml-pipeline` | Python (Ultralytics / ONNX export) | Veri seti hazırlama, etiketleme formatları, eğitim, doğrulama ve ONNX'e export |
@@ -191,9 +191,9 @@ ONNX ağırlığı yoksa yanıt `backend: "heuristic"` döner. Ayrıntılı söz
 | `vehicle_on_walkway` | Kaldırım işgali (araç/motosiklet) |
 | `street_furniture` | Kaldırım işgali (masa-sandalye) · Sabit engel |
 | `construction_material` | Geçici engel (bariyer, koni, inşaat malzemesi) |
-| `surface_defect` | Yüzey bozulması (çukur, çatlak) |
+| `surface_defect` | Yüzey bozulması (çukur, çatlak, bozuk kaldırım) |
 
-Yaya geçidi ihlali ayrı sınıf değildir: model `vehicle_on_crosswalk` etiketi üretmez; araç kutusu yaya geçidi maskesiyle kaldırımdan daha çok örtüşürse AI servisi etiketi `vehicle_on_crosswalk`'a yükseltir (`class_id` model çıktısı olarak `0` kalır).
+Yaya geçidi ihlali ayrı sınıf değildir: model `vehicle_on_crosswalk` etiketi üretmez. Yaya geçidi ayrı bir YOLO11n dedektörüyle (CDSet-3434, val mAP50 **0,993**; ikili saha testinde %87,3 yakalama / %0,8 yanlış alarm) bulunur; araç kutusu geçit bölgesiyle kaldırımdan daha çok örtüşürse AI servisi etiketi `vehicle_on_crosswalk`'a yükseltir (`class_id` model çıktısı olarak `0` kalır).
 
 Kendi fotoğrafınla test etmek için panelde **AI Deneme** (`/sandbox`) sayfasını kullanabilirsin; yüklenen görseller saklanmaz ve ihbar oluşturmaz.
 
@@ -345,6 +345,8 @@ Yeni ihbar `AI_ANALYSIS_ENABLED=true` iken AI servisine (`POST /v1/analyze`) gö
 | `surface_defect` | mAP50 0,394 | — |
 
 Tüm gerçek dünya ölçümlerinde yanlış otomatik kabul **%0**'dır; kaldırım kanıtı olmayan yüksek skorlu tespitler `manual_review` bandına düşer. Eğitim verisi 12.813 train / 2.023 val / 486 test görsel, 50.481 etiketli kutu içerir. Metriklerin ayrıntısı ve yeniden üretim komutları: [`ml-pipeline/README.md`](ml-pipeline/README.md).
+
+**Sınıf-duyarlı skorlama ve konum kanıtı:** Tüm tespitler `surface_defect` ise skor, kapsama yerine bozulmanın zemin (kaldırım∪yol) üzerindeki örtüşmesini kullanır (`0,65·güven + 0,20·zemin + 0,15·ağırlık`); `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` güvenlik kapısı yüzeyde bu zemin örtüşmesine bakar. Araç/mobilya/inşaat tespitlerinde kanıt yürünebilir alan (kaldırım∪yaya geçidi) örtüşmesidir. Yüzey verisi Genova yol hasarı + Roboflow çukur + `keremberke/pothole-segmentation` + RDD2022 United_States (D00–D40) kaynaklarıyla genişletildi (yüzey kutuları 735 → 10.200 train / 2.042 val).
 
 ### Demo verisi (İstanbul)
 

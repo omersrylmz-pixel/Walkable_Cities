@@ -23,6 +23,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--onnx", required=True)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--device", default="0")
+    parser.add_argument(
+        "--static",
+        action="store_true",
+        help="Statik [1,3,imgsz,imgsz] ONNX export et (yaya geçidi segmenter modeli için).",
+    )
     args = parser.parse_args(argv)
 
     run_dir = Path(args.run)
@@ -58,6 +63,16 @@ def main(argv: list[str] | None = None) -> int:
         },
         "classes": [str(names[i]) for i in range(len(names))],
     }
+    seg = getattr(res, "seg", None)
+    if seg is not None and hasattr(seg, "map50"):
+        payload["validation"].update(
+            {
+                "seg_mAP50": round(float(seg.map50), 4),
+                "seg_mAP50_95": round(float(seg.map), 4),
+                "seg_precision": round(float(seg.mp), 4),
+                "seg_recall": round(float(seg.mr), 4),
+            }
+        )
     (run_dir / "metrics.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -68,7 +83,11 @@ def main(argv: list[str] | None = None) -> int:
 
     target = Path(args.onnx)
     YOLO(str(best)).export(
-        format="onnx", imgsz=args.imgsz, opset=17, dynamic=True, simplify=False
+        format="onnx",
+        imgsz=args.imgsz,
+        opset=17,
+        dynamic=not args.static,
+        simplify=False,
     )
     produced = best.with_suffix(".onnx")
     if produced.exists():

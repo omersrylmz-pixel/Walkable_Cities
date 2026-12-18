@@ -1,10 +1,11 @@
 'use client';
 
-import { Loader2, ScanSearch, ShieldCheck, Upload } from 'lucide-react';
+import { Loader2, RotateCcw, ScanSearch, ShieldCheck, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SANDBOX_ACCEPT_ATTR, validateSandboxImage } from '@/lib/sandbox-upload';
 
 interface BoundingBox {
   x: number;
@@ -98,6 +99,7 @@ function percent(value: number): string {
 
 export function SandboxClient() {
   const inputRef = useRef<HTMLInputElement>(null);
+  const previewUrlRef = useRef<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -123,11 +125,25 @@ export function SandboxClient() {
     void loadModels();
   }, [loadModels]);
 
+  // Önizleme blob URL'lerini serbest bırak (bellek sızıntısını önler).
+  const replacePreview = useCallback((file: File | null) => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = file ? URL.createObjectURL(file) : null;
+    setPreview(previewUrlRef.current);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    },
+    [],
+  );
+
   const runAnalysis = useCallback(
     async (file: File) => {
       setError(null);
       setResult(null);
-      setPreview(URL.createObjectURL(file));
+      replacePreview(file);
       setFileName(file.name);
       setLoading(true);
       try {
@@ -146,15 +162,24 @@ export function SandboxClient() {
         setLoading(false);
       }
     },
-    [loadModels],
+    [loadModels, replacePreview],
   );
+
+  const clearAnalysis = useCallback(() => {
+    replacePreview(null);
+    setFileName(null);
+    setResult(null);
+    setError(null);
+    if (inputRef.current) inputRef.current.value = '';
+  }, [replacePreview]);
 
   const onFiles = useCallback(
     (files: FileList | null) => {
       const file = files?.[0];
       if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        setError('Lütfen JPEG, PNG veya WebP bir görsel seçin.');
+      const validationError = validateSandboxImage(file);
+      if (validationError) {
+        setError(validationError);
         return;
       }
       void runAnalysis(file);
@@ -255,7 +280,7 @@ export function SandboxClient() {
             <input
               ref={inputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={SANDBOX_ACCEPT_ATTR}
               className="sr-only"
               onChange={(event) => {
                 onFiles(event.target.files);
@@ -293,7 +318,18 @@ export function SandboxClient() {
               </div>
             ) : null}
             {fileName ? (
-              <p className="truncate text-xs text-muted-foreground">Dosya: {fileName}</p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="truncate text-xs text-muted-foreground">Dosya: {fileName}</p>
+                <button
+                  type="button"
+                  onClick={clearAnalysis}
+                  disabled={loading}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-accent/70 hover:text-foreground disabled:opacity-50"
+                >
+                  <RotateCcw aria-hidden="true" className="h-3 w-3" />
+                  Temizle
+                </button>
+              </div>
             ) : null}
           </CardContent>
         </Card>

@@ -14,8 +14,9 @@ Faz 4 kapsamında çalışır durumdadır.
 | MapLibre nokta kümeleme, popup, H3 choropleth | ✅ |
 | 10.000 nokta kümeleme yük testi | ✅ |
 | WCAG 2.1 AA hedefli erişilebilirlik, mobil menü | ✅ |
-| Karar eşiklerini panelden düzenleme | ⏳ Faz 5 |
-| Sunucu tarafı H3 agregasyonu / Gi* sıcak nokta | ⏳ Faz 5 |
+| AI Deneme (`/sandbox`): 4 sınıflı model testi, tespit kutuları, skor ve karar | ✅ |
+| Karar eşiklerini panelden düzenleme | ✅ Faz 5 |
+| Sunucu tarafı H3 agregasyonu / Gi* sıcak nokta | ✅ H3 agregasyonu · Gi* ⏳ |
 
 ## Sayfalar
 
@@ -27,6 +28,7 @@ Faz 4 kapsamında çalışır durumdadır.
 | `/review/[id]` | Görsel, ön değerlendirme, karar formu ve audit kaydı | `moderator`, `municipality_admin` |
 | `/reports` | Durum, tür ve skor filtreli sayfalı liste | Tüm roller |
 | `/map` | Nokta kümeleme + H3 yoğunluk choropleth | Tüm roller |
+| `/sandbox` | **AI Deneme:** kendi fotoğrafınla modeli dene; tespit kutuları, ihlal skoru, karar ve rapor kapsamı | Tüm roller |
 
 ## Kimlik Doğrulama ve Roller
 
@@ -70,6 +72,44 @@ Faz 4 kapsamında çalışır durumdadır.
   script'leri bu kopyalamayı otomatik yapar. Üretilen dosya `.gitignore` içindedir.
 - Altlık varsayılan olarak OpenStreetMap raster'dır. `NEXT_PUBLIC_MAP_STYLE_URL` ile MapLibre
   Style JSON adresi verilebilir.
+
+## AI Deneme (`/sandbox`)
+
+Kendi fotoğrafını yükleyip eğitilmiş 4 sınıflı YOLO11s dedektörünü denemek için kullanılır;
+yüklenen görseller saklanmaz ve ihbar oluşturmaz.
+
+- **Akış:** Görsel seç/bırak → `POST /api/ai/analyze` (oturum çerezli sunucu köprüsü, tarayıcı
+  doğrudan AI servisine gitmez) → tespit kutuları, ihlal skoru, karar bandı ve gerekçe.
+- **İstemci doğrulaması:** JPEG/PNG/WebP ve en fazla 12 MB (`src/lib/sandbox-upload.ts`);
+  sunucu tarafı sınırlar yine de geçerlidir. "Temizle" önizlemeyi ve sonucu sıfırlar.
+- **Model kartı:** v2 doğrulama metrikleri (mAP50 0,615 · mAP50-95 0,387 · precision 0,683 ·
+  recall 0,568; 12.813 görsel, 50.481 kutu), rapor kapsamındaki 5 ihlal türünün model karşılıkları.
+- **Sınıf etiketleri:** `vehicle_on_walkway`, `vehicle_on_crosswalk` (yaya geçidi yükseltmesi),
+  `street_furniture` (masa-sandalye + sabit engel), `construction_material`, `surface_defect`.
+- **API uçları:** `GET /api/ai/models` ve `POST /api/ai/analyze` (oturum gerekli; AI adresi
+  `AI_SERVICE_URL` / `EXPO_PUBLIC_AI_URL`, varsayılan `http://localhost:8001`).
+
+## QA Ekran Görüntüsü Betikleri
+
+Edge headless + CDP tabanlı geliştirme/doğrulama araçları (`scripts/`):
+
+```bash
+# Panel sayfası ekran görüntüsü (dev giriş çerezi otomatik alınır)
+node scripts/panel-shot.mjs --path /sandbox --out shot.png --height 2000
+
+# /sandbox sayfasında gerçek bir dosya yükleyip ağ/konsol sonuçlarını ve ekran görüntüsünü alır
+node scripts/diag-upload.mjs --upload path/to/photo.jpg --out sandbox.png
+
+# Mobil web ekran görüntüsü (giriş gerektirmez; 420px mobil görünüm)
+node scripts/mobile-shot.mjs --path / --out mobile.png
+```
+
+- `panel-shot.mjs` rastgele DevTools portu seçer ve Chromium alt süreçlerini `taskkill /T` ile
+  temizler; bayat `edge-panel-shot` profili kalmışsa uyarı verir.
+- `diag-upload.mjs` dosyayı `DOM.setFileInputFiles` yerine `DataTransfer` + `File` ile enjekte eder;
+  headless Edge'de dosya yolu enjeksiyonu `ERR_BLOB_REFERENCED_FILE_UNAVAILABLE` üretiyor.
+- Geliştirmede sayfa `127.0.0.1` origin'inden açıldığı için `next.config.ts` içinde
+  `allowedDevOrigins: ['127.0.0.1', 'localhost']` tanımlıdır.
 
 ## Ortam Değişkenleri
 

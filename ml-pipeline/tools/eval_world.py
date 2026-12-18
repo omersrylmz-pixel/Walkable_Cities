@@ -21,17 +21,41 @@ import argparse
 import json
 import mimetypes
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 USER_AGENT = "yaya-eval/1.0 (research; contact: project)"
+MAX_RETRIES = 5
+
+
+def _retry_delay(error: urllib.error.HTTPError, attempt: int) -> float:
+    """429/5xx yanıtlarında Retry-After başlığını ya da üstel bekleme süresini döndürür."""
+    retry_after = error.headers.get("Retry-After") if error.headers else None
+    if retry_after and retry_after.isdigit():
+        return min(60.0, float(retry_after))
+    return min(30.0, 2.0**attempt)
+
+
+def _open_with_retry(request: urllib.request.Request, timeout: int = 60):
+    for attempt in range(MAX_RETRIES):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == MAX_RETRIES - 1:
+                raise
+            delay = _retry_delay(error, attempt)
+            print(f"  HTTP {error.code}; {delay:.0f}s sonra tekrar denenecek…", flush=True)
+            time.sleep(delay)
+    raise RuntimeError("ulaşılamaz")  # pragma: no cover
 
 
 def _get_json(url: str) -> dict:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with _open_with_retry(request) as response:
         return json.load(response)
 
 
@@ -66,7 +90,7 @@ def download(url: str, destination: Path) -> Path | None:
         return destination
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with _open_with_retry(request) as response:
             destination.write_bytes(response.read())
     except Exception:
         return None
@@ -137,6 +161,12 @@ def main(argv: list[str]) -> int:
         default="",
         help="Pozitiflerde beklenen tespit etiketi (ör. street_furniture).",
     )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.5,
+        help="Ardışık istekler arasında bekleme (sn); Wikimedia hız sınırı için.",
+    )
     args = parser.parse_args(argv)
 
     cache = Path(args.cache)
@@ -158,6 +188,8 @@ def main(argv: list[str]) -> int:
             except Exception as error:  # pragma: no cover - ağ hatası
                 print(f"  atlandı: {error}", flush=True)
                 continue
+            if args.delay > 0:
+                time.sleep(args.delay)
             rows.append(
                 {
                     "label": label,
@@ -169,6 +201,15 @@ def main(argv: list[str]) -> int:
                     "top_confidence": result["metrics"]["topConfidence"],
                     "overlap": result["metrics"]["overlapRatio"],
                     "walkable": result["segmentation"]["walkableAreaRatio"],
+                    "crosswalk": result["segmentation"]["crosswalkRatio"],
+                    "labels": sorted({d["label"] for d in result["detections"]}),
+                    "max_crosswalk_overlap": max(
+                        (
+                            d.get("crosswalkOverlapRatio", 0.0)
+                            for d in result["detections"]
+                        ),
+                        default=0.0,
+                    ),
                     "expected_hits": (
                         sum(
                             1

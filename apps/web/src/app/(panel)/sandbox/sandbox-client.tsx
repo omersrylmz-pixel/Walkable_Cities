@@ -58,6 +58,15 @@ const TRAINING = [
   { label: 'Etiketli kutu', value: '50.481' },
 ];
 
+const CROSSWALK_TRAINING = [
+  { label: 'Doğrulama mAP50', value: '0,993' },
+  { label: 'mAP50-95', value: '0,782' },
+  { label: 'Kesinlik (precision)', value: '0,970' },
+  { label: 'Duyarlılık (recall)', value: '0,965' },
+  { label: 'Pozitif yakalama', value: '%87,3' },
+  { label: 'Yanlış alarm', value: '%0,8' },
+];
+
 const VIOLATION_LABELS: Record<string, string> = {
   kaldirim_isgali: 'Kaldırım işgali',
   yaya_gecidi_ihlali: 'Yaya geçidi ihlali',
@@ -76,10 +85,10 @@ const CLASS_LABELS: Record<string, string> = {
 
 const REPORT_CATEGORIES = [
   { type: 'Kaldırım işgali', detail: 'Araç/motosiklet + masa-sandalye', cls: 'vehicle_on_walkway · street_furniture' },
-  { type: 'Yaya geçidi ihlali', detail: 'Araç + yaya geçidi maskesi', cls: 'vehicle_on_crosswalk' },
+  { type: 'Yaya geçidi ihlali', detail: 'Araç + yaya geçidi dedektörü (CDSet-3434)', cls: 'vehicle_on_crosswalk' },
   { type: 'Sabit engel', detail: 'Bank, çöp kutusu, direk', cls: 'street_furniture' },
   { type: 'Geçici engel', detail: 'Bariyer, inşaat malzemesi', cls: 'construction_material' },
-  { type: 'Yüzey bozulması', detail: 'Çatlak, çukur', cls: 'surface_defect' },
+  { type: 'Yüzey bozulması', detail: 'Çatlak, çukur, bozuk kaldırım', cls: 'surface_defect' },
 ];
 
 function decisionMeta(outcome: string) {
@@ -201,7 +210,7 @@ export function SandboxClient() {
               <div>
                 <CardTitle>Eğitilmiş model — YOLO11s (4 sınıf)</CardTitle>
                 <CardDescription>
-                  Kaggle illegal-parking, COCO mobilya, Genova yol hasarı ve çukur veri setleriyle eğitildi.
+                  Kaggle illegal-parking, COCO mobilya, Genova yol hasarı, çukur (pothole-seg) ve RDD2022 yol hasarı veri setleriyle eğitildi.
                 </CardDescription>
               </div>
             </div>
@@ -231,6 +240,39 @@ export function SandboxClient() {
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             Metrikler, eğitilen modelin doğrulama (validation) kümesindeki gerçek ölçümleridir.
             Görselin altındaki sonuç, bu modelin <strong>canlı</strong> çıktısıdır.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="border-b border-border/60 bg-muted/40">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-accent">
+              <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div>
+              <CardTitle>Yaya geçidi dedektörü — YOLO11n (CDSet-3434)</CardTitle>
+              <CardDescription>
+                Yaya geçidini ayrı bir modelle bulur; aracın geçitle kaldırımdan daha çok örtüşmesi durumunda ihlali
+                &quot;yaya geçidi ihlali&quot; olarak yükseltir. Dosya yoksa bu adım sessizce atlanır.
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-5">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {CROSSWALK_TRAINING.map((item) => (
+              <div key={item.label} className="rounded-xl border border-border/70 bg-background px-3 py-2.5">
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {item.label}
+                </dt>
+                <dd className="mt-0.5 text-lg font-semibold tabular-nums">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            Doğrulama: 308 görsel / 283 kutu. İkili saha testi (binary_testset_1770: 354 geçitli, 1.416 geçitsiz görsel)
+            eşik 0,35 ile ölçüldü; yanlış alarm hedefi %1&apos;in altındadır.
           </p>
         </CardContent>
       </Card>

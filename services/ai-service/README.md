@@ -43,15 +43,23 @@ görsel (JPEG / PNG / WebP)
   └─> çözme + EXIF yönü + alfa düzleştirme + uzun kenarı ANALYSIS_MAX_DIMENSION'a indirme
         ├─> nesne tespiti (YOLO26 / RF-DETR, ONNX)
         │      └─> NMS -> araç, tabela, tezgâh, konteyner, inşaat malzemesi kutuları
-        └─> segmentasyon (kaldırım / yaya geçidi, ONNX)
-               └─> walkable = sidewalk ∪ crosswalk
+        ├─> segmentasyon (kaldırım/yol, Cityscapes SegFormer, ONNX)
+        └─> yaya geçidi segmentasyonu (zebra YOLO-seg, ONNX; opsiyonel)
+               └─> walkable = sidewalk ∪ crosswalk; crosswalk bölgesi kaldırım/yoldan çıkarılır
+                     ├─> promote: kutu crosswalk ile sidewalk'tan çok örtüşüyorsa
+                     │      vehicle_on_walkway -> vehicle_on_crosswalk (eşik 0.30)
                      ├─> overlap_ratio    = Σ|kutu ∩ walkable| / Σ|kutu|
                      ├─> obstruction_ratio = |∪kutu ∩ walkable| / |walkable|
-                     └─> skor = 0.45·güven + 0.30·overlap + 0.15·kapsama + 0.10·ağırlık
-                           └─> temperature scaling -> karar bandı
+                     ├─> sınıf-duyarlı skor:
+                     │      · ihlal profili: 0.70·güven + 0.10·kapsama + 0.20·ağırlık
+                     │      · yalnız surface_defect: 0.65·güven + 0.20·zemin_örtüşmesi + 0.15·ağırlık
+                     │      · placement_fusion: 0.45·güven + 0.30·overlap + 0.15·kapsama + 0.10·ağırlık
+                     └─> temperature scaling -> karar bandı
 ```
 
 Karar bandı: `>= 0.85` otomatik kabul, `0.60–0.84` manuel inceleme, `< 0.60` otomatik ret. Hiç tespit yoksa sonuç doğrudan `auto_reject` olur.
+
+**Güvenlik kapısı (`MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15`):** Skor otomatik kabul eşiğini geçse bile konum kanıtı zayıfsa karar `manual_review`'a düşer. Kanıt, `surface_defect` için kaldırım∪yol örtüşmesi ("yüzey örtüşmesi"), diğer sınıflar için yürünebilir alan (kaldırım∪yaya geçidi) örtüşmesidir. Böylece sokakta park etmiş normal araç yanlışlıkla otomatik onaylanmaz; kaldırım/yol bozulması ise yüzey üzerinde olduğu sürece otomatik kabul edilebilir.
 
 ## Örnek İstek
 
@@ -130,8 +138,9 @@ Yanıt (kısaltılmış):
 | Detektör (YOLO) | `[1, 3, 640, 640]` float32, RGB, 0–1, letterbox (dolgu `114`) | `[1, 4+C, N]` veya `[1, N, 4+C]`; `cx, cy, w, h` piksel uzayında |
 | Detektör (DETR) | `[1, 3, 640, 640]` float32, RGB, 0–1, kareye resize | `boxes` (normalize `cx, cy, w, h`), `scores`, `labels` |
 | Segmenter | `[1, 3, 512, 512]` float32, RGB, 0–1 | `[1, C, H, W]` logits veya sınıf indeksleri |
+| Yaya geçidi segmenter | `[1, 3, 512, 512]` float32, RGB, 0–1, letterbox (dolgu `114`) | `output0 [1, 4+1+N, A]` (kutu + skor + N maske katsayısı), `output1 [1, N, h, w]` protomask (ör. `[1,37,5376]` + `[1,32,128,128]`) |
 
-Segmentasyon sınıfları: `0 background`, `1 sidewalk`, `2 crosswalk`, `3 road`, `4 obstacle`.
+Segmentasyon sınıfları: `0 background`, `1 sidewalk`, `2 crosswalk`, `3 road`, `4 obstacle`. Cityscapes eşlemesinde `crosswalk` kanalı ölüdür (`-30` logit); yaya geçidi maskesi ayrı YOLO-seg modelinden (`CROSSWALK_MODEL_FILE`, varsa) gelir, yoksa yükseltme kuralı pratikte tetiklenmez ve `crosswalkRatio` 0 kalır. Yaya geçidi modeli yüklendiğinde `modelVersion` üçüncü bileşeni (`+crosswalk@<hash>`) içerir; `/v1/models` çıktısında `crosswalk` rolüyle listelenir.
 
 Sınıf adları şu öncelikle yüklenir:
 
@@ -153,14 +162,14 @@ Ağırlık yokken kullanılan hat **doğruluk iddiası taşımaz**:
 
 ## Skor Füzyonu ve Kalibrasyon
 
-| Bileşen | Ağırlık | Not |
-| --- | --- | --- |
-| Tespit güveni | `0.45` | En yüksek tespit güveni |
-| Konum (overlap) | `0.30` | Kutunun yürünebilir alanla örtüşmesi |
-| Kapsama | `0.15` | Yürünebilir alanın engellenme oranı; %50'de doyar |
-| Ağırlık (severity) | `0.10` | İhlal türünün 1–5 önem değeri |
+| Bileşen | `placement_fusion` | `violation_detector` | `surface_defect` (yalnız bu sınıf) | Not |
+| --- | ---: | ---: | ---: | --- |
+| Tespit güveni | `0.45` | `0.70` | `0.65` | En yüksek tespit güveni |
+| Konum (overlap) | `0.30` | — | `0.20` | İlk ikisinde yürünebilir alan; yüzeyde kaldırım∪yol (zemin) örtüşmesi |
+| Kapsama | `0.15` | `0.10` | — | Yürünebilir alanın engellenme oranı; %50'de doyar |
+| Ağırlık (severity) | `0.10` | `0.20` | `0.15` | İhlal türünün 1–5 önem değeri |
 
-Kalibrasyon `sigmoid(logit(p) / T)` biçimindedir. `SCORE_TEMPERATURE=1.0` girdiyi değiştirmez; `T > 1` skoru `0.5`'e yumuşatır. Sıcaklık, doğrulama seti üzerinde ayrı bir kalibrasyon adımında seçilmelidir.
+Sınıf-duyarlılık: Tespitlerin **tamamı** `surface_defect` ise yüzey profili uygulanır. Yüzey bozulması yürünebilir alanı "kaplamaz"; bu yüzden kapsama yerine bozulmanın zemin (kaldırım/yol) üzerinde olma kanıtı skora girer. Bozulma ile birlikte araç/mobilya da tespit edildiyse ihlal profili kullanılır. Kalibrasyon `sigmoid(logit(p) / T)` biçimindedir. `SCORE_TEMPERATURE=1.0` girdiyi değiştirmez; `T > 1` skoru `0.5`'e yumuşatır. Sıcaklık, doğrulama seti üzerinde ayrı bir kalibrasyon adımında seçilmelidir.
 
 ## Yapılandırma
 
@@ -169,9 +178,13 @@ Kalibrasyon `sigmoid(logit(p) / T)` biçimindedir. `SCORE_TEMPERATURE=1.0` girdi
 | `MODEL_DIR` | `./models` | ONNX ağırlık dizini |
 | `DETECTOR_MODEL_FILE` | `detector.onnx` | Detektör dosyası |
 | `SEGMENTER_MODEL_FILE` | `segmenter.onnx` | Segmenter dosyası |
+| `CROSSWALK_MODEL_FILE` | `crosswalk.onnx` | Yaya geçidi YOLO-seg modeli (dosya yoksa opsiyonel olarak devre dışı) |
 | `DETECTOR_OUTPUT_FORMAT` | `yolo` | `yolo` veya `detr` |
 | `DETECTOR_INPUT_SIZE` | `640` | Kare giriş boyutu |
 | `SEGMENTER_INPUT_SIZE` | `512` | Kare giriş boyutu |
+| `CROSSWALK_INPUT_SIZE` | `512` | Yaya geçidi modeli kare giriş boyutu |
+| `CROSSWALK_CONFIDENCE_THRESHOLD` | `0.25` | Yaya geçidi aday güven eşiği |
+| `CROSSWALK_MASK_THRESHOLD` | `0.5` | Protomask sigmoid piksel eşiği |
 | `DETECTOR_CONFIDENCE_THRESHOLD` | `0.25` | NMS öncesi güven eşiği |
 | `DETECTOR_IOU_THRESHOLD` | `0.45` | NMS IoU eşiği |
 | `MAX_DETECTIONS` | `50` | Görsel başına üst sınır |
@@ -185,6 +198,8 @@ Kalibrasyon `sigmoid(logit(p) / T)` biçimindedir. `SCORE_TEMPERATURE=1.0` girdi
 | `WARMUP_ON_STARTUP` | `true` | Açılışta sıfır tensörle ısınma |
 | `AUTO_ACCEPT_THRESHOLD` | `0.85` | Otomatik kabul eşiği |
 | `MANUAL_REVIEW_THRESHOLD` | `0.60` | Manuel inceleme alt eşiği |
+| `MIN_OVERLAP_FOR_AUTO_ACCEPT` | `0.15` | Otomatik kabul için asgari konum kanıtı (sınıf-duyarlı güvenlik kapısı) |
+| `CROSSWALK_PROMOTE_OVERLAP` | `0.30` | Aracı yaya geçidi ihlaline yükseltme için asgari geçit örtüşmesi |
 
 ## Yerel Geliştirme
 

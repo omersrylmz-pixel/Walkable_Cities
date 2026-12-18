@@ -59,15 +59,16 @@ Her faz küçük, test edilebilir ve commit'lenebilir adımlardan oluşur. Bir f
 **Hedef:** Gerçek çıkarım hattı ve overlap hesabı.
 
 - [x] `ml-pipeline`: veri seti dönüştürücüleri, etiket doğrulama raporu
-- [ ] YOLO26 eğitimi + RF-DETR karşılaştırması (mAP50, mAP50-95)
-- [ ] Kaldırım / yaya geçidi segmentasyon modeli (mIoU raporu)
+- [x] 4 sınıflı YOLO11s dedektör eğitimi + ONNX export (mAP50 0,615; gerçek dünya araç ve masa/sandalye recall %100)
+- [ ] YOLO26 / RF-DETR alternatif mimari karşılaştırması (mAP50, mAP50-95)
+- [ ] Kaldırım / yaya geçidi segmentasyon modeli (mIoU raporu) — Cityscapes tabanlı segmenter devrede, kendi kaldırım verisiyle ince ayar açık
 - [x] ONNX export yardımcısı + `onnxruntime` oturum yönetimi
 - [x] `POST /v1/analyze`: görsel -> tespitler + maske + `overlap_ratio`
 - [x] Skor füzyonu + kalibrasyon (temperature scaling)
 - [x] Model warm-up, sürüm raporu, gecikme ölçümü
 - [x] AI servisi için birim testleri (sentetik görsellerle)
 
-> **Durum notu:** API sözleşmesi, overlap/skor/karar hattı ve testler hazır. Gerçek veri seti, GPU ve eğitilmiş ağırlıklar olmadığı için YOLO26/RF-DETR eğitimi, segmentasyon mIoU raporu ve 20 görsellik saha ölçümü açık. Ağırlık yokken geliştirme/CI için deterministik `heuristic` yedek hat kullanılır (`ALLOW_HEURISTIC_FALLBACK`, üretimde `false`).
+> **Durum notu:** API sözleşmesi, overlap/skor/karar hattı ve testler hazır. **4 sınıflı YOLO11s dedektör** (`services/ai-service/models/detector.onnx`) eğitildi ve yayında; gerçek dünya ölçümlerinde araç ve masa/sandalye recall %100, yanlış otomatik kabul %0 (bkz. `ml-pipeline/README.md`). Açık kalanlar: alternatif mimari karşılaştırması (YOLO26/RF-DETR), segmenter için kendi kaldırım verisiyle ince ayar + mIoU raporu ve düzenli saha ölçüm seti. Ağırlık yoksa geliştirme/CI için deterministik `heuristic` yedek hat kullanılır (`ALLOW_HEURISTIC_FALLBACK`, üretimde `false`).
 
 **Kabul kriterleri**
 - [ ] 20 görsellik doğrulama setinde uçtan uca analiz < 2 s/görsel (CPU)

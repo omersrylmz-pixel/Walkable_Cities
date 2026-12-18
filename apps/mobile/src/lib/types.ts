@@ -2,31 +2,31 @@ export const VIOLATION_TYPES = [
   {
     code: 'kaldirim_isgali',
     label: 'Kaldırım İşgali',
-    description: 'Araç, tabela veya eşya kaldırımı kapatmış',
+    description: 'Araç, motosiklet, masa-sandalye veya eşya kaldırımı kapatmış',
     icon: 'car-outline',
   },
   {
     code: 'yaya_gecidi_ihlali',
     label: 'Yaya Geçidi İhlali',
-    description: 'Yaya geçidi park veya engelle kapanmış',
+    description: 'Araç veya engel yaya geçidini kapatmış',
     icon: 'walk-outline',
   },
   {
     code: 'sabit_engel',
     label: 'Sabit Engel',
-    description: 'Direk, trafo, konteyner gibi kalıcı engel',
+    description: 'Bank, çöp kutusu, direk, saksı gibi kalıcı engel',
     icon: 'ban-outline',
   },
   {
     code: 'yuzey_bozulmasi',
     label: 'Yüzey Bozulması',
-    description: 'Çukur, kırık taş veya çökme',
+    description: 'Çukur, çatlak, kırık taş veya çökme',
     icon: 'warning-outline',
   },
   {
     code: 'gecici_engel',
     label: 'Geçici Engel',
-    description: 'İnşaat malzemesi, moloz, tabela',
+    description: 'Bariyer, trafik konisi, inşaat malzemesi veya moloz',
     icon: 'construct-outline',
   },
 ] as const;

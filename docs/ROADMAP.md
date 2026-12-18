@@ -61,14 +61,16 @@ Her faz küçük, test edilebilir ve commit'lenebilir adımlardan oluşur. Bir f
 - [x] `ml-pipeline`: veri seti dönüştürücüleri, etiket doğrulama raporu
 - [x] 4 sınıflı YOLO11s dedektör eğitimi + ONNX export (mAP50 0,615; gerçek dünya araç ve masa/sandalye recall %100)
 - [ ] YOLO26 / RF-DETR alternatif mimari karşılaştırması (mAP50, mAP50-95)
-- [ ] Kaldırım / yaya geçidi segmentasyon modeli (mIoU raporu) — Cityscapes tabanlı segmenter devrede, kendi kaldırım verisiyle ince ayar açık
+- [ ] Kaldırım / yaya geçidi segmentasyon modeli (mIoU raporu) — Cityscapes tabanlı kaldırım segmenter devrede, kendi kaldırım verisiyle ince ayar açık
+- [x] Yaya geçidi dedektörü (CDSet-3434, YOLO11n) — val mAP50 0,993; binary test %87,3 yakalama / %0,8 yanlış alarm; `vehicle_on_crosswalk` yükseltme kuralı
+- [x] Sınıf-duyarlı skorlama: `surface_defect` için zemin (kaldırım∪yol) kanıtı ve güvenlik kapısı
 - [x] ONNX export yardımcısı + `onnxruntime` oturum yönetimi
 - [x] `POST /v1/analyze`: görsel -> tespitler + maske + `overlap_ratio`
 - [x] Skor füzyonu + kalibrasyon (temperature scaling)
 - [x] Model warm-up, sürüm raporu, gecikme ölçümü
 - [x] AI servisi için birim testleri (sentetik görsellerle)
 
-> **Durum notu:** API sözleşmesi, overlap/skor/karar hattı ve testler hazır. **4 sınıflı YOLO11s dedektör** (`services/ai-service/models/detector.onnx`) eğitildi ve yayında; gerçek dünya ölçümlerinde araç ve masa/sandalye recall %100, yanlış otomatik kabul %0 (bkz. `ml-pipeline/README.md`). Açık kalanlar: alternatif mimari karşılaştırması (YOLO26/RF-DETR), segmenter için kendi kaldırım verisiyle ince ayar + mIoU raporu ve düzenli saha ölçüm seti. Ağırlık yoksa geliştirme/CI için deterministik `heuristic` yedek hat kullanılır (`ALLOW_HEURISTIC_FALLBACK`, üretimde `false`).
+> **Durum notu:** API sözleşmesi, overlap/skor/karar hattı ve testler hazır. **4 sınıflı YOLO11s dedektör** (`services/ai-service/models/detector.onnx`) ve **yaya geçidi dedektörü** (`services/ai-service/models/crosswalk.onnx`, CDSet-3434) eğitildi ve yayında; gerçek dünya ölçümlerinde araç ve masa/sandalye recall %100, yanlış otomatik kabul %0 (bkz. `ml-pipeline/README.md`). Yüzey bozulması (`surface_defect`) Genova + Roboflow çukur + pothole-seg + RDD2022 USA verileriyle güçlendirildi; sınıf-duyarlı zemin kanıtı devrede. Açık kalanlar: alternatif mimari karşılaştırması (YOLO26/RF-DETR), kaldırım segmenter'ı için kendi kaldırım verisiyle ince ayar + mIoU raporu, yüzey bozulması için düzenli saha ölçüm seti ve Openverse gibi alternatif negatif kaynaklarının saha ölçümüne bağlanması. Ağırlık yoksa geliştirme/CI için deterministik `heuristic` yedek hat kullanılır (`ALLOW_HEURISTIC_FALLBACK`, üretimde `false`).
 
 **Kabul kriterleri**
 - [ ] 20 görsellik doğrulama setinde uçtan uca analiz < 2 s/görsel (CPU)

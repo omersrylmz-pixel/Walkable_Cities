@@ -5,10 +5,15 @@ Sınıflar:
   1 street_furniture      -> COCO 2017 (chair, dining table, bench, potted plant,
                              traffic light, fire hydrant, stop sign, parking meter)
   2 construction_material -> Traffic_Cone (VOC XML) — inşaat/geçici engel
-  3 surface_defect        -> Genova Road Damage (COCO) — çatlak/çukur
+  3 surface_defect        -> Genova Road Damage (COCO) + Roboflow çukur +
+                             keremberke/pothole-segmentation (COCO) +
+                             RDD2022 United_States (VOC XML) — çatlak/çukur
 
 Kullanım:
     python tools/build_multiclass_dataset.py --limit-coco 6000
+    # Yalnızca yeni yüzey kaynaklarını mevcut sete eklemek için:
+    python tools/build_multiclass_dataset.py --keep-existing --skip-coco \
+        --skip-road --skip-pothole --skip-cone
 
 Çıktı:
     data/processed/yaya_multiclass/{images,labels}/{train,val,test} + data.yaml
@@ -336,6 +341,126 @@ def prepare_potholes() -> tuple[list, list, list]:
     return splits["train"], splits["val"], splits["test"]
 
 
+def _extract_zip(archive: Path, target: Path) -> Path:
+    if not target.exists():
+        target.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(target)
+    return target
+
+
+def prepare_pothole_seg() -> tuple[list, list, list]:
+    """keremberke/pothole-segmentation (COCO) -> çukur kutuları."""
+    log("pothole-segmentation veri seti açılıyor…")
+    root = RAW / "pothole_seg"
+    splits: dict[str, list] = {"train": [], "val": [], "test": []}
+    for source, target in (("train", "train"), ("valid", "val"), ("test", "test")):
+        archive = root / "data" / f"{source}.zip"
+        if not archive.exists():
+            log(f"  {source}.zip yok, atlandı")
+            continue
+        folder = _extract_zip(archive, root / "extracted" / source)
+        ann_path = folder / "_annotations.coco.json"
+        if not ann_path.exists():
+            continue
+        coco = json.loads(ann_path.read_text(encoding="utf-8"))
+        images = {image["id"]: image for image in coco.get("images", [])}
+        by_image: dict[int, list] = {}
+        for ann in coco.get("annotations", []):
+            image = images.get(ann.get("image_id"))
+            if image is None:
+                continue
+            x, y, w, h = ann.get("bbox", [0, 0, 0, 0])
+            width, height = float(image["width"]), float(image["height"])
+            if width <= 0 or height <= 0 or w <= 0 or h <= 0:
+                continue
+            x1 = min(max(0.0, x), width)
+            y1 = min(max(0.0, y), height)
+            x2 = min(max(0.0, x + w), width)
+            y2 = min(max(0.0, y + h), height)
+            if x2 - x1 <= 0 or y2 - y1 <= 0:
+                continue
+            by_image.setdefault(image["id"], []).append(
+                [
+                    (x1 + x2) / 2 / width,
+                    (y1 + y2) / 2 / height,
+                    (x2 - x1) / width,
+                    (y2 - y1) / height,
+                ]
+            )
+        for image_id, boxes in by_image.items():
+            path = folder / images[image_id]["file_name"]
+            if path.exists():
+                splits[target].append((path, boxes))
+    log(
+        f"pothole-seg: train={len(splits['train'])} val={len(splits['val'])} test={len(splits['test'])}"
+    )
+    return splits["train"], splits["val"], splits["test"]
+
+
+#: RDD2022 hasar kodları (D00 boyuna çatlak, D10 enine çatlak, D20 timsah
+#: sırtı çatlak, D30 çukur, D40 kaplama yaması/onarımı).
+RDD_USA_CLASSES = {"D00", "D10", "D20", "D30", "D40"}
+
+
+def prepare_rdd_usa() -> tuple[list, list]:
+    """RDD2022 United_States (Pascal VOC XML) -> yüzey hasarı kutuları."""
+    log("RDD2022 United States açılıyor…")
+    archive = RAW / "rdd_usa" / "United_States.zip"
+    if not archive.exists():
+        log("  United_States.zip yok, atlandı")
+        return [], []
+    root = _extract_zip(archive, RAW / "rdd_usa" / "extracted") / "United_States"
+    xml_dir = root / "train" / "annotations" / "xmls"
+    image_dir = root / "train" / "images"
+    rows: list = []
+    for xml_path in sorted(xml_dir.glob("*.xml")):
+        try:
+            annotation = ET.parse(xml_path).getroot()
+        except ET.ParseError:
+            continue
+        size = annotation.find("size")
+        if size is None:
+            continue
+        width = float(size.findtext("width") or 0)
+        height = float(size.findtext("height") or 0)
+        if width <= 0 or height <= 0:
+            continue
+        filename = annotation.findtext("filename") or f"{xml_path.stem}.jpg"
+        image_path = image_dir / filename
+        if not image_path.exists():
+            continue
+        boxes = []
+        for obj in annotation.findall("object"):
+            name = (obj.findtext("name") or "").strip()
+            if name not in RDD_USA_CLASSES:
+                continue
+            bbox = obj.find("bndbox")
+            if bbox is None:
+                continue
+            x1 = min(max(0.0, float(bbox.findtext("xmin") or 0)), width)
+            y1 = min(max(0.0, float(bbox.findtext("ymin") or 0)), height)
+            x2 = min(max(0.0, float(bbox.findtext("xmax") or 0)), width)
+            y2 = min(max(0.0, float(bbox.findtext("ymax") or 0)), height)
+            if x2 - x1 <= 0 or y2 - y1 <= 0:
+                continue
+            boxes.append(
+                [
+                    (x1 + x2) / 2 / width,
+                    (y1 + y2) / 2 / height,
+                    (x2 - x1) / width,
+                    (y2 - y1) / height,
+                ]
+            )
+        if boxes:
+            rows.append((image_path, boxes))
+
+    random.Random(7).shuffle(rows)
+    cut = max(1, int(len(rows) * 0.85))
+    log(f"RDD2022 USA: {len(rows)} görsel")
+    return rows[:cut], rows[cut:]
+
+
 def copy_split(rows, split: str, class_id: int, prefix: str) -> int:
     """Tek sınıflı satırları yazar: rows = (path, [(cx, cy, w, h), ...])."""
     tagged = [
@@ -403,6 +528,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--skip-road", action="store_true")
     parser.add_argument("--skip-cone", action="store_true")
     parser.add_argument("--skip-pothole", action="store_true")
+    parser.add_argument("--skip-pothole-seg", action="store_true")
+    parser.add_argument("--skip-rdd-usa", action="store_true")
     parser.add_argument(
         "--keep-existing",
         action="store_true",
@@ -441,6 +568,19 @@ def main(argv: list[str]) -> int:
         counts["pot_val"] = copy_split(pot_val, "val", 3, "pot")
         counts["pot_test"] = copy_split(pot_test, "test", 3, "pot")
         log(f"Çukur: {counts['pot_train']} / {counts['pot_val']} / {counts['pot_test']}")
+
+    if not args.skip_pothole_seg:
+        pseg_train, pseg_val, pseg_test = prepare_pothole_seg()
+        counts["pseg_train"] = copy_split(pseg_train, "train", 3, "pseg")
+        counts["pseg_val"] = copy_split(pseg_val, "val", 3, "pseg")
+        counts["pseg_test"] = copy_split(pseg_test, "test", 3, "pseg")
+        log(f"pothole-seg: {counts['pseg_train']} / {counts['pseg_val']} / {counts['pseg_test']}")
+
+    if not args.skip_rdd_usa:
+        rdd_train, rdd_val = prepare_rdd_usa()
+        counts["rddus_train"] = copy_split(rdd_train, "train", 3, "rddus")
+        counts["rddus_val"] = copy_split(rdd_val, "val", 3, "rddus")
+        log(f"RDD2022 USA: {counts['rddus_train']} train / {counts['rddus_val']} val")
 
     if not args.skip_cone:
         cone_train, cone_val = prepare_cones()

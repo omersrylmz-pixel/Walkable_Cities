@@ -2,6 +2,18 @@
 
 Bu dosya projedeki önemli değişiklikleri faz bazında özetler. Ayrıntılı geçmiş için `git log --oneline` kullanılabilir.
 
+## Çok Sınıflı Dedektör v2 ve Model Testi (2026-12-12 – 2026-12-18)
+
+- 4 sınıflı YOLO11s dedektör ONNX olarak yayında: `vehicle_on_walkway`, `street_furniture` (masa-sandalye dahil), `construction_material`, `surface_defect`.
+- Yaya geçidi ihlali ayrı sınıf değil: araç kutusu yaya geçidi maskesiyle kaldırımdan daha çok örtüşürse etiket `vehicle_on_crosswalk`'a yükseltilir (`class_id` 0 kalır).
+- Sınıf duyarlı NMS (üst üste masa + sandalye ikisi de kalır); `container_obstacle` şeması kaldırıldı, sabit engel `street_furniture` ile temsil ediliyor.
+- **Kısmi etiket düzeltmesi:** COCO mobilya görsellerinde etiketsiz araçlar modelin aracı bastırmasına yol açtı (gerçek dünya araç recall %87,5 → %0). COCO araç kutuları `vehicle_on_walkway` olarak eklendi (13.251 train + 1.329 val kutu); v2 ince ayarı (25 epoch) sonrası araç recall **%100**, masa/sandalye recall **%100**, yanlış otomatik kabul **%0**.
+- Doğrulama (val): mAP50 0,615 · mAP50-95 0,387 · precision 0,683 · recall 0,568 (12.813 train / 2.023 val görsel, 50.481 etiketli kutu).
+- Panel **AI Deneme** (`/sandbox`) sayfası: v2 metrik kartı, rapor kapsamı, 4 sınıf etiketleri, istemci tarafı yükleme doğrulaması (JPEG/PNG/WebP, ≤12 MB) ve "Temizle" aksiyonu.
+- Mobil ihlal türü açıklamaları 4 sınıflı model kapsamıyla hizalandı.
+- QA / ML araçları: `tools/add_coco_vehicles.py`, `tools/compare_models.py`, `tools/finalize_run.py`, `tools/eval_world.py`; `apps/web/scripts/panel-shot.mjs`, `diag-upload.mjs`, `mobile-shot.mjs`.
+- Testler: AI servisi 67 pytest, web 34 vitest.
+
 ## Faz 5 — Mekânsal Analiz ve Yönetici Ayarları (2026-11-24 – 2026-11-30)
 
 - Sunucu tarafında H3 (7/8/9 çözünürlük) agregasyonu, tür/zaman filtreleri ve sıcak nokta analitiği.

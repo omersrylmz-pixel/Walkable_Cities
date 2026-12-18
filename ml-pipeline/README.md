@@ -70,12 +70,51 @@ Kaldırım da yol da yoksa (ör. kapalı otopark) engel kaldırım sayılmaz.
 > dedektörde tespit güveni baskındır. Kaldırım segmenter'ını kendi verisiyle
 > ince ayar yapmak yol haritasındadır.
 
+### Yaya geçidi dedektörü — CDSet-3434 (zebra)
+
+Cityscapes eşlemesindeki `crosswalk` kanalı ölüdür; yaya geçidi ayrı bir
+modelle bulunur. CDSet-3434 kutu (bounding box) etiketli olduğu için model
+YOLO11n **dedektörü** olarak eğitilir; geçit kutuları AI servisinde birleşik
+dikdörtgen maskeye dönüştürülür.
+
+| Özellik | Değer |
+| --- | --- |
+| Veri seti | `zzd0225/crosswalk-detection-dataset` (CDSet-3434, HF, Apache-2.0); yalnız `crosswalk` sınıfı |
+| Görsel / kutu | 2.772 train / 308 val / 354 test; val 283 kutu |
+| Mimari | YOLO11n (Ultralytics), tek sınıf `crosswalk` |
+| Eğitim | 25 epoch (22'de erken durdu), imgsz 640, batch 32, RTX 4070 |
+| Doğrulama (val) | mAP50 **0,993** · mAP50-95 **0,782** · precision 0,970 · recall 0,965 |
+| Binary saha testi (`binary_testset_1770`, eşik 0,35) | 354 geçitli görselde yakalama **%87,3**; 1.416 geçitsiz görselde yanlış alarm **%0,8** |
+| ONNX | `services/ai-service/models/crosswalk.onnx` (statik `[1,5,5376]`, 10,6 MB, opset 17) |
+
+Eşik 0,25'te pozitif yakalama %87,6 iken yanlış alarm %1,4; 0,35'te yakalama
+neredeyse aynı kalırken yanlış alarm %0,8'e düşer. AI servisi bu yüzden
+`CROSSWALK_CONFIDENCE_THRESHOLD=0.35` kullanır.
+
+```bash
+# Veri setini hazırla (CDSet zip'ini indirip YOLO formatına indirger)
+python tools/prepare_crosswalk_dataset.py
+# Eğit
+python -m src.train.train_detector --data data/processed/crosswalk/data.yaml \
+  --model yolo11n.pt --epochs 25 --imgsz 640 --batch 32 --device 0 \
+  --name crosswalk-v1 --patience 10
+# Metrikleri yaz + statik ONNX export et
+python tools/finalize_run.py --run runs/detect/crosswalk-v1 \
+  --data data/processed/crosswalk/data.yaml \
+  --onnx ../services/ai-service/models/crosswalk.onnx --imgsz 512 --static
+```
+
+Araç kutusunun yaya geçidi maskesiyle örtüşmesi `CROSSWALK_PROMOTE_OVERLAP`
+(0,15) üstündeyse ve kaldırım örtüşmesinden büyükse etiket
+`vehicle_on_crosswalk` (yaya geçidi ihlali) seviyesine yükseltilir.
+
 ## Görev Tanımı
 
 | Görev | Model | Çıktı |
 | --- | --- | --- |
 | Nesne tespiti | YOLO26 (hız/denge), RF-DETR (doğruluk karşılaştırması) | Engel kutuları + sınıf + güven |
-| Segmentasyon | Kaldırım / yaya geçidi (U-Net / SegFormer / DeepLabv3+) | Yürünebilir alan maskesi |
+| Segmentasyon | Kaldırım (SegFormer-B0, Cityscapes 5 sınıf) | Yürünebilir alan maskesi |
+| Yaya geçidi | YOLO11n dedektörü (CDSet-3434) → kutu maskesi | Geçit bölgesi; araç yükseltme kuralı |
 | Örtüşme | Geometrik hesap (model değil) | `overlap_ratio`, `walkable_area_ratio` |
 | Skor füzyonu | Kalibre edilmiş ağırlıklı birleşim | `confidence_score` (0–1) |
 

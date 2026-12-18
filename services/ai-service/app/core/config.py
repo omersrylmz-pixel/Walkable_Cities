@@ -35,9 +35,9 @@ class Settings(BaseSettings):
     detector_input_size: int = 640
     segmenter_input_size: int = 512
     crosswalk_input_size: int = 512
-    #: Yaya geçidi (YOLO-seg) tespit güven eşiği ve maske piksel eşiği.
-    crosswalk_confidence_threshold: float = 0.25
-    crosswalk_mask_threshold: float = 0.5
+    #: Yaya geçidi dedektörü (CDSet-3434) güven eşiği. Binary testte 0.35:
+    #: pozitif yakalama %87,3; negatif yanlış alarm %0,8.
+    crosswalk_confidence_threshold: float = 0.35
     detector_confidence_threshold: float = 0.25
     detector_iou_threshold: float = 0.45
     max_detections: int = 50

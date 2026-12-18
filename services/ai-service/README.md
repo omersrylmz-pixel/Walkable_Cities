@@ -1,6 +1,6 @@
 # AI Servisi (FastAPI + ONNX Runtime)
 
-Nesne tespiti (YOLO26 / RF-DETR) ve kaldırım / yaya geçidi segmentasyonu ile ihlal tespiti yapan çıkarım servisi.
+Nesne tespiti (YOLO / RF-DETR), kaldırım segmentasyonu ve yaya geçidi (zebra) dedektörü ile ihlal tespiti yapan çıkarım servisi.
 
 > **Faz 2 durumu:** Uçtan uca çıkarım hattı, ONNX Runtime oturum yönetimi, overlap hesabı, skor füzyonu/kalibrasyonu ve karar bandı hazır. Gerçek ONNX ağırlıkları repoda olmadığı için geliştirme/CI ortamında deterministik **heuristic** yedek hat kullanılır. Ağırlıklar `models/` dizinine konduğunda otomatik olarak devre dışı kalır.
 
@@ -44,7 +44,7 @@ görsel (JPEG / PNG / WebP)
         ├─> nesne tespiti (YOLO26 / RF-DETR, ONNX)
         │      └─> NMS -> araç, tabela, tezgâh, konteyner, inşaat malzemesi kutuları
         ├─> segmentasyon (kaldırım/yol, Cityscapes SegFormer, ONNX)
-        └─> yaya geçidi segmentasyonu (zebra YOLO-seg, ONNX; opsiyonel)
+        └─> yaya geçidi tespiti (CDSet-3434 zebra YOLO11n, ONNX; opsiyonel) -> kutu maskesi
                └─> walkable = sidewalk ∪ crosswalk; crosswalk bölgesi kaldırım/yoldan çıkarılır
                      ├─> promote: kutu crosswalk ile sidewalk'tan çok örtüşüyorsa
                      │      vehicle_on_walkway -> vehicle_on_crosswalk (eşik 0.30)
@@ -138,9 +138,11 @@ Yanıt (kısaltılmış):
 | Detektör (YOLO) | `[1, 3, 640, 640]` float32, RGB, 0–1, letterbox (dolgu `114`) | `[1, 4+C, N]` veya `[1, N, 4+C]`; `cx, cy, w, h` piksel uzayında |
 | Detektör (DETR) | `[1, 3, 640, 640]` float32, RGB, 0–1, kareye resize | `boxes` (normalize `cx, cy, w, h`), `scores`, `labels` |
 | Segmenter | `[1, 3, 512, 512]` float32, RGB, 0–1 | `[1, C, H, W]` logits veya sınıf indeksleri |
-| Yaya geçidi segmenter | `[1, 3, 512, 512]` float32, RGB, 0–1, letterbox (dolgu `114`) | `output0 [1, 4+1+N, A]` (kutu + skor + N maske katsayısı), `output1 [1, N, h, w]` protomask (ör. `[1,37,5376]` + `[1,32,128,128]`) |
+| Yaya geçidi dedektörü | `[1, 3, 512, 512]` float32, RGB, 0–1, letterbox (dolgu `114`) | `output0 [1, 4+nc, A]` (kutu xywh + sınıf skorları; tek sınıf, `imgsz=512` için statik `[1, 5, 5376]`) |
 
-Segmentasyon sınıfları: `0 background`, `1 sidewalk`, `2 crosswalk`, `3 road`, `4 obstacle`. Cityscapes eşlemesinde `crosswalk` kanalı ölüdür (`-30` logit); yaya geçidi maskesi ayrı YOLO-seg modelinden (`CROSSWALK_MODEL_FILE`, varsa) gelir, yoksa yükseltme kuralı pratikte tetiklenmez ve `crosswalkRatio` 0 kalır. Yaya geçidi modeli yüklendiğinde `modelVersion` üçüncü bileşeni (`+crosswalk@<hash>`) içerir; `/v1/models` çıktısında `crosswalk` rolüyle listelenir.
+Segmentasyon sınıfları: `0 background`, `1 sidewalk`, `2 crosswalk`, `3 road`, `4 obstacle`. Cityscapes eşlemesinde `crosswalk` kanalı ölüdür (`-30` logit); yaya geçidi maskesi ayrı CDSet-3434 dedektöründen (`CROSSWALK_MODEL_FILE`, varsa) gelir. Dedektör geçit kutularını görselin gerçek boyutuna geri izdüşürüp birleşik dikdörtgen maskeye dönüştürür (`crosswalk` sınıfı kutu etiketlidir; piksel maskesi üretilmez). Dosya yoksa yükseltme kuralı pratikte tetiklenmez ve `crosswalkRatio` 0 kalır. Yaya geçidi modeli yüklendiğinde `modelVersion` üçüncü bileşeni (`+crosswalk@<hash>`) içerir; `/v1/models` çıktısında `crosswalk` rolüyle listelenir.
+
+**Yaya geçidi modeli (CDSet-3434):** YOLO11n, 25 epoch, imgsz 640; doğrulama (308 görsel / 283 kutu) kutu mAP50 **0,993**, mAP50-95 **0,782**, precision 0,970, recall 0,965. `binary_testset_1770` (354 pozitif / 1.416 negatif) üzerinde eşik 0,35 iken pozitif yakalama %87,3, negatif yanlış alarm %0,8 (eşik 0,25'te %87,6 / %1,4).
 
 Sınıf adları şu öncelikle yüklenir:
 
@@ -178,13 +180,12 @@ Sınıf-duyarlılık: Tespitlerin **tamamı** `surface_defect` ise yüzey profil
 | `MODEL_DIR` | `./models` | ONNX ağırlık dizini |
 | `DETECTOR_MODEL_FILE` | `detector.onnx` | Detektör dosyası |
 | `SEGMENTER_MODEL_FILE` | `segmenter.onnx` | Segmenter dosyası |
-| `CROSSWALK_MODEL_FILE` | `crosswalk.onnx` | Yaya geçidi YOLO-seg modeli (dosya yoksa opsiyonel olarak devre dışı) |
+| `CROSSWALK_MODEL_FILE` | `crosswalk.onnx` | Yaya geçidi YOLO11n dedektörü (dosya yoksa opsiyonel olarak devre dışı) |
 | `DETECTOR_OUTPUT_FORMAT` | `yolo` | `yolo` veya `detr` |
 | `DETECTOR_INPUT_SIZE` | `640` | Kare giriş boyutu |
 | `SEGMENTER_INPUT_SIZE` | `512` | Kare giriş boyutu |
 | `CROSSWALK_INPUT_SIZE` | `512` | Yaya geçidi modeli kare giriş boyutu |
-| `CROSSWALK_CONFIDENCE_THRESHOLD` | `0.25` | Yaya geçidi aday güven eşiği |
-| `CROSSWALK_MASK_THRESHOLD` | `0.5` | Protomask sigmoid piksel eşiği |
+| `CROSSWALK_CONFIDENCE_THRESHOLD` | `0.35` | Yaya geçidi kutu güven eşiği (binary testte %87,3 pozitif / %0,8 yanlış alarm) |
 | `DETECTOR_CONFIDENCE_THRESHOLD` | `0.25` | NMS öncesi güven eşiği |
 | `DETECTOR_IOU_THRESHOLD` | `0.45` | NMS IoU eşiği |
 | `MAX_DETECTIONS` | `50` | Görsel başına üst sınır |

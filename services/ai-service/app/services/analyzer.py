@@ -41,7 +41,7 @@ from app.services.scoring import (
     temperature_scale,
 )
 from app.services.segmenter import (
-    OnnxCrosswalkSegmenter,
+    OnnxCrosswalkDetector,
     OnnxSegmenter,
     merge_crosswalk_mask,
 )
@@ -66,7 +66,7 @@ class Analyzer:
             OnnxSegmenter(registry.segmenter, settings) if registry.segmenter else None
         )
         self._crosswalk = (
-            OnnxCrosswalkSegmenter(registry.crosswalk, settings)
+            OnnxCrosswalkDetector(registry.crosswalk, settings)
             if registry.crosswalk
             else None
         )
@@ -109,12 +109,12 @@ class Analyzer:
             segmentation = heuristic_segment(image.rgb)
             segmenter_ms = _elapsed_ms(segmenter_start)
 
-        # Ayrı yaya geçidi modeli (varsa) Cityscapes'ın ölü crosswalk kanalının
+        # Ayrı yaya geçidi dedektörü (varsa) Cityscapes'ın ölü crosswalk kanalının
         # yerine geçit maskesini üretir; kaldırım/yürünebilir alan buna göre
         # yeniden birleştirilir.
         if self._crosswalk is not None:
             crosswalk_start = time.perf_counter()
-            crosswalk_mask = self._crosswalk.segment_mask(image.rgb)
+            crosswalk_mask = self._crosswalk.detect_mask(image.rgb)
             segmentation = merge_crosswalk_mask(segmentation, crosswalk_mask)
             segmenter_ms = round(segmenter_ms + _elapsed_ms(crosswalk_start), 2)
 

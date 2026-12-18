@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image
 
 from app.core.config import Settings
 from app.services.imaging import letterbox, resize_mask_nearest, resize_rgb, to_nchw
@@ -111,86 +110,74 @@ class OnnxSegmenter:
         raise ValueError(f"Beklenmeyen segmentasyon çıktı boyutu: {raw.shape}")
 
 
-class OnnxCrosswalkSegmenter:
-    """Tek sınıflı (`crosswalk`) YOLO-seg ONNX modeli için maske çözücü.
+class OnnxCrosswalkDetector:
+    """Tek sınıflı (`crosswalk`) YOLO dedektöründen kutu tabanlı maske üretir.
 
-    Sözleşme: `output0` [1, 4 + nc + N, A] (kutu xywh, sınıf skorları, N maske
-    katsayısı) ve `output1` [1, N, h, w] protomask. Örnek çıktı boyutları
-    (`imgsz=512`, tek sınıf): `output0 [1, 37, 5376]`, `output1 [1, 32, 128, 128]`.
-
-    Maskeler protomaskların doğrusal kombinasyonunun sigmoididir; letterbox
-    dolgusu geri alınıp görselin gerçek boyutuna getirilir.
+    CDSet-3434 yaya geçidi veri seti kutu (bounding box) etiketlidir; model
+    YOLO11n dedektörü olarak eğitilir. Sözleşme: `output0` [1, 4 + nc, A]
+    (kutu xywh + sınıf skorları, `imgsz=512` için statik örnek `[1, 5, 5376]`).
+    Geçit kutuları görselin gerçek boyutuna geri izdüşürülüp birleşik dikdörtgen
+    maskeye dönüştürülür; yaya geçidi bölgesi bu maskeyle temsil edilir.
     """
 
     def __init__(self, model: LoadedModel, settings: Settings) -> None:
         self.model = model
         self.settings = settings
 
-    def segment_mask(self, rgb: np.ndarray) -> np.ndarray:
+    def detect_mask(self, rgb: np.ndarray) -> np.ndarray:
         height, width = rgb.shape[:2]
         size = self.settings.crosswalk_input_size
         canvas, scale, pad_x, pad_y = letterbox(rgb, size)
         outputs = self.model.run(to_nchw(canvas))
-        if len(outputs) < 2:
-            raise ValueError("Yaya geçidi modeli iki çıktı (tespit + protomask) üretmeli")
-        mask = self.decode_masks(
+        boxes = self.decode_boxes(
             outputs[0],
-            outputs[1],
-            size=size,
             confidence=self.settings.crosswalk_confidence_threshold,
-            mask_threshold=self.settings.crosswalk_mask_threshold,
         )
-        scaled_w = max(1, int(round(width * scale)))
-        scaled_h = max(1, int(round(height * scale)))
-        cropped = mask[pad_y : pad_y + scaled_h, pad_x : pad_x + scaled_w]
-        return resize_mask_nearest(cropped, height, width)
+        mask = np.zeros((height, width), dtype=bool)
+        inv_scale = 1.0 / scale if scale > 0 else 1.0
+        for _, x1, y1, x2, y2 in boxes:
+            left = int(round((x1 - pad_x) * inv_scale))
+            top = int(round((y1 - pad_y) * inv_scale))
+            right = int(round((x2 - pad_x) * inv_scale))
+            bottom = int(round((y2 - pad_y) * inv_scale))
+            left, right = max(0, min(width, left)), max(0, min(width, right))
+            top, bottom = max(0, min(height, top)), max(0, min(height, bottom))
+            if right > left and bottom > top:
+                mask[top:bottom, left:right] = True
+        return mask
 
     @staticmethod
-    def decode_masks(
+    def decode_boxes(
         detections: np.ndarray,
-        protos: np.ndarray,
         *,
-        size: int,
         confidence: float,
-        mask_threshold: float = 0.5,
-    ) -> np.ndarray:
-        """Ham YOLO-seg çıktılarından `size x size` birleşik bool maske üretir."""
+    ) -> list[tuple[float, float, float, float, float]]:
+        """YOLO tespit çıktısından eşiği geçen `(skor, x1, y1, x2, y2)` kutuları."""
         pred = np.asarray(detections)
-        proto = np.asarray(protos)
         if pred.ndim == 3:
             pred = pred[0]
-        if proto.ndim == 4:
-            proto = proto[0]
-        if pred.ndim != 2 or proto.ndim != 3:
-            raise ValueError(f"Beklenmeyen yaya geçidi çıktı boyutları: {detections.shape}, {protos.shape}")
-        # [A, C] biçiminde transpoze çıktı gelirse [C, A]'ya çevir.
-        if pred.shape[0] > pred.shape[1] and pred.shape[1] >= 5 + proto.shape[0]:
+        if pred.ndim != 2:
+            raise ValueError(f"Beklenmeyen yaya geçidi çıktı boyutu: {detections.shape}")
+        # [A, C] biçiminde aday-birincil çıktı gelirse [C, A]'ya çevir
+        # (kanal-birincil çıktıda en az 5 kanal vardır: 4 kutu + >=1 sınıf).
+        if pred.shape[0] < 5 and pred.shape[1] >= 5:
             pred = pred.T
-
-        channels, num_proto = pred.shape[0], proto.shape[0]
-        num_classes = channels - 4 - num_proto
+        num_classes = pred.shape[0] - 4
         if num_classes < 1:
-            raise ValueError("Yaya geçidi tespit çıktısında maske katsayısı yok")
+            raise ValueError("Yaya geçidi tespit çıktısında sınıf kanalı yok")
 
         scores = pred[4 : 4 + num_classes].max(axis=0)
         keep = np.flatnonzero(scores >= confidence)
-        if keep.size == 0:
-            return np.zeros((size, size), dtype=bool)
-
-        coefficients = pred[4 + num_classes : 4 + num_classes + num_proto][:, keep]  # [N, k]
-        flat_proto = proto.reshape(num_proto, -1)  # [N, h*w]
-        logits = coefficients.T @ flat_proto  # [k, h*w]
-        masks = 1.0 / (1.0 + np.exp(-logits.astype(np.float32)))
-        proto_h, proto_w = proto.shape[1], proto.shape[2]
-        masks = masks.reshape(-1, proto_h, proto_w)
-
-        combined = np.zeros((size, size), dtype=np.float32)
-        for mask in masks:
-            resized = np.asarray(
-                Image.fromarray(mask.astype(np.float32)).resize(
-                    (size, size), Image.Resampling.BILINEAR
-                ),
-                dtype=np.float32,
+        boxes: list[tuple[float, float, float, float, float]] = []
+        for index in keep:
+            cx, cy, w, h = (float(value) for value in pred[:4, index])
+            boxes.append(
+                (
+                    float(scores[index]),
+                    cx - w / 2.0,
+                    cy - h / 2.0,
+                    cx + w / 2.0,
+                    cy + h / 2.0,
+                )
             )
-            combined = np.maximum(combined, resized)
-        return combined >= mask_threshold
+        return boxes

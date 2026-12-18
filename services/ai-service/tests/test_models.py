@@ -14,7 +14,7 @@ import pytest
 from app.core.config import Settings
 from app.services.detector import OnnxDetector
 from app.services.segmenter import (
-    OnnxCrosswalkSegmenter,
+    OnnxCrosswalkDetector,
     OnnxSegmenter,
     Segmentation,
     merge_crosswalk_mask,
@@ -202,66 +202,68 @@ def test_segmenter_accepts_class_index_output() -> None:
     assert result.walkable_area_ratio == pytest.approx(0.75)
 
 
-def test_crosswalk_decoder_builds_mask_from_protomask_coefficients() -> None:
-    # Tek sınıf, 2 protomask: [1, 4+1+2, A] tespit + [1, 2, h, w] protomask
-    pred = np.zeros((1, 7, 2), dtype=np.float32)
-    pred[0, 4, 0] = 0.90  # tutulacak aday (eşiğin üzerinde)
-    pred[0, 4, 1] = 0.10  # eşiğin altında -> maskeye katılmamalı
-    pred[0, 5, 0] = 1.0  # 1. protomask katsayısı
-    pred[0, 5, 1] = 1.0
-    protos = np.zeros((1, 2, 4, 4), dtype=np.float32)
-    protos[0, 0, :, :] = 12.0  # güçlü pozitif logit (sigmoide ~1)
+def test_crosswalk_detector_decodes_boxes_above_confidence() -> None:
+    # [1, 5, A]: 4 kutu kanalı (cx, cy, w, h) + 1 sınıf skoru
+    pred = np.zeros((1, 5, 2), dtype=np.float32)
+    pred[0, :4, 0] = [100.0, 80.0, 40.0, 20.0]  # x1=80, y1=70, x2=120, y2=90
+    pred[0, 4, 0] = 0.90
+    pred[0, :4, 1] = [10.0, 10.0, 4.0, 4.0]
+    pred[0, 4, 1] = 0.10  # eşiğin altında
 
-    mask = OnnxCrosswalkSegmenter.decode_masks(
-        pred, protos, size=8, confidence=0.25, mask_threshold=0.5
-    )
+    boxes = OnnxCrosswalkDetector.decode_boxes(pred, confidence=0.35)
 
-    assert mask.shape == (8, 8)
-    assert mask.dtype == bool
-    assert bool(mask.all()) is True
+    assert len(boxes) == 1
+    score, x1, y1, x2, y2 = boxes[0]
+    assert score == pytest.approx(0.90)
+    assert (x1, y1, x2, y2) == pytest.approx((80.0, 70.0, 120.0, 90.0))
 
-    # Hiçbir aday eşiği geçmezse boş maske döner.
-    empty = OnnxCrosswalkSegmenter.decode_masks(
-        pred, protos, size=8, confidence=0.95, mask_threshold=0.5
-    )
-    assert empty.shape == (8, 8)
-    assert bool(empty.any()) is False
+    # Hiçbir aday eşiği geçmezse boş liste döner.
+    assert OnnxCrosswalkDetector.decode_boxes(pred, confidence=0.95) == []
 
 
-def test_crosswalk_decoder_thresholds_low_sigmoid_masks() -> None:
-    pred = np.zeros((1, 7, 1), dtype=np.float32)
-    pred[0, 4, 0] = 0.9
-    pred[0, 5, 0] = 1.0
-    protos = np.zeros((1, 2, 4, 4), dtype=np.float32)
-    protos[0, 0, :, :] = -12.0  # sigmoid ~0 -> maske yok
+def test_crosswalk_detector_accepts_candidate_major_output() -> None:
+    pred = np.zeros((2, 5), dtype=np.float32)  # [A, C] biçimi
+    pred[0] = [100.0, 80.0, 40.0, 20.0, 0.90]
 
-    mask = OnnxCrosswalkSegmenter.decode_masks(
-        pred, protos, size=8, confidence=0.25, mask_threshold=0.5
-    )
+    boxes = OnnxCrosswalkDetector.decode_boxes(pred, confidence=0.35)
 
-    assert bool(mask.any()) is False
+    assert len(boxes) == 1
+    assert boxes[0][1:] == pytest.approx((80.0, 70.0, 120.0, 90.0))
 
 
-def test_crosswalk_segmenter_crops_letterbox_padding() -> None:
+def test_crosswalk_detector_crops_letterbox_padding() -> None:
     # 8x4 görsel, 4x4 kare giriş: ölçek 0.5, pad_y = 1, geçerli satırlar [1:3]
-    pred = np.zeros((1, 6, 1), dtype=np.float32)
-    pred[0, 4, 0] = 0.9
-    pred[0, 5, 0] = 1.0
-    protos = np.full((1, 1, 4, 4), -12.0, dtype=np.float32)
-    protos[0, 0, 1:3, :] = 12.0
+    pred = np.zeros((1, 5, 1), dtype=np.float32)
+    pred[0, :4, 0] = [2.0, 2.0, 4.0, 2.0]  # tüm geçerli alanı kaplayan kutu
+    pred[0, 4, 0] = 0.90
 
-    model = _FakeModel([pred, protos], ("output0", "output1"))
-    segmenter = OnnxCrosswalkSegmenter(
+    model = _FakeModel([pred], ("output0",))
+    detector = OnnxCrosswalkDetector(
         model,
-        _settings(crosswalk_input_size=4, crosswalk_confidence_threshold=0.25),
+        _settings(crosswalk_input_size=4, crosswalk_confidence_threshold=0.35),
     )
 
-    mask = segmenter.segment_mask(np.full((4, 8, 3), 128, dtype=np.uint8))
+    mask = detector.detect_mask(np.full((4, 8, 3), 128, dtype=np.uint8))
 
     assert model.last_input is not None
     assert model.last_input.shape == (1, 3, 4, 4)
     assert mask.shape == (4, 8)
+    assert mask.dtype == bool
     assert bool(mask.all()) is True
+
+
+def test_crosswalk_detector_returns_empty_mask_without_detections() -> None:
+    pred = np.zeros((1, 5, 3), dtype=np.float32)  # tüm skorlar 0
+    model = _FakeModel([pred], ("output0",))
+    detector = OnnxCrosswalkDetector(
+        model,
+        _settings(crosswalk_input_size=4, crosswalk_confidence_threshold=0.35),
+    )
+
+    mask = detector.detect_mask(np.full((4, 8, 3), 128, dtype=np.uint8))
+
+    assert mask.shape == (4, 8)
+    assert bool(mask.any()) is False
 
 
 def test_merge_crosswalk_mask_reassigns_sidewalk_pixels() -> None:

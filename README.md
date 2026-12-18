@@ -4,7 +4,7 @@
 
 Yapay zekâ destekli, KVKK uyumlu ve mekânsal analiz odaklı bir yaya yolu ihlal tespit / karar destek platformu. Vatandaşların sahada çektikleri fotoğraflar, yapay zekâ servisinde nesne tespiti ve segmentasyon ile analiz edilir; güven skoruna göre otomatik kabul, manuel inceleme veya otomatik ret kararı üretilir. Biriken veriler PostGIS + H3 ızgarası üzerinde sıcak nokta (hotspot) analizine dönüşür ve belediye yönetim paneline sunulur.
 
-> **Durum:** Faz 5 — yönetici ayarları (eşikler + KVKK + sistem denetim izi), AI skorlama hattı (AI yokken kural tabanlı yedek skor), sunucu tarafı H3 analitiği (7/8/9 çözünürlük, tür/zaman filtreleri) ve İstanbul demo verisi tamamlandı. Gerçek YOLO26 / RF-DETR / segmentasyon ağırlıkları ve doğrulama seti henüz yok; geliştirme/CI ortamında deterministik yedek hat kullanılıyor.
+> **Durum:** Faz 5 — yönetici ayarları (eşikler + KVKK + sistem denetim izi), AI skorlama hattı (AI yokken kural tabanlı yedek skor), sunucu tarafı H3 analitiği (7/8/9 çözünürlük, tür/zaman filtreleri) ve İstanbul demo verisi tamamlandı. **4 sınıflı YOLO11s dedektör (ONNX) eğitildi ve yayında:** kaldırımda araç, mobilya/sabit engel (masa-sandalye dahil), inşaat/geçici engel, yüzey bozulması. Yaya geçidi ihlali, araç kutusu yaya geçidi maskesiyle örtüştüğünde etiket yükseltmesiyle üretilir. Ayrıntılar ve saha ölçümleri: [`ml-pipeline/README.md`](ml-pipeline/README.md).
 
 > **Ürün tasarımı:** [Ürün spesifikasyonu](docs/PRODUCT_SPEC.md) · [Wireframe'ler](docs/WIREFRAMES.md) — vatandaş mobil deneyimi ve belediye arka ofisi.
 
@@ -33,7 +33,7 @@ Kaldırımların araç, tabela, inşaat malzemesi veya geçici engellerle işgal
 Bu proje:
 
 1. **Vatandaş katılımı** ile sahada fotoğraf + GPS + zaman damgası toplar,
-2. Görüntüyü **nesne tespiti (YOLO26 / RF-DETR)** ve **semantik segmentasyon** ile analiz ederek ihlal-geometri örtüşmesini (overlap/IoU) ölçer,
+2. Görüntüyü **nesne tespiti (4 sınıflı YOLO11s)** ve **semantik segmentasyon** ile analiz ederek ihlal-geometri örtüşmesini (overlap/IoU) ölçer,
 3. **Güven skoru eşikleri** ile üç aşamalı bir karar hattı işletir (otomatik kabul / manuel inceleme / otomatik ret),
 4. Sonuçları **PostGIS + H3** üzerinde indeksleyip **DBSCAN / Getis-Ord Gi*** ile sıcak nokta analizine dönüştürür,
 5. Belediyeye **MapLibre tabanlı yönetim paneli** üzerinden önceliklendirilmiş müdahale listesi sunar.
@@ -74,7 +74,7 @@ Detaylı tasarım kararları için [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md
 | --- | --- | --- |
 | `apps/mobile` | React Native + Expo (TypeScript) | Yalnızca canlı kamera çekimi, GPS + zaman damgası doğrulaması, JSON/multipart paketleme, çevrimdışı kuyruk |
 | `services/api` | Node.js + Fastify + TypeScript | REST API, şema doğrulama, KVKK anonimleştirme (yüz/plaka), mükerrer kayıt kontrolü, karar yönlendirme, Supabase/PostgreSQL erişimi |
-| `services/ai-service` | Python + FastAPI + ONNX Runtime | YOLO26 & RF-DETR nesne tespiti, kaldırım/yaya geçidi segmentasyonu, IoU/overlap ve güven skoru üretimi |
+| `services/ai-service` | Python + FastAPI + ONNX Runtime | 4 sınıflı YOLO11s nesne tespiti, kaldırım/yaya geçidi segmentasyonu, IoU/overlap ve güven skoru üretimi |
 | `apps/web` | Next.js + React + MapLibre GL | Belediye yönetim paneli, inceleme kuyruğu, H3 ısı haritası, Gi*/DBSCAN katmanları |
 | `infra` | PostgreSQL 16 + PostGIS + h3-pg, Docker | Şema, init script'leri, konteyner imajları, yedekleme ve migrasyon stratejisi |
 | `ml-pipeline` | Python (Ultralytics / ONNX export) | Veri seti hazırlama, etiketleme formatları, eğitim, doğrulama ve ONNX'e export |
@@ -115,7 +115,7 @@ yaya-alani-ihlal-platformu/
 │       │   ├── core/           # Ayarlar
 │       │   ├── schemas/        # camelCase API sözleşmeleri
 │       │   └── services/       # ONNX, ön/son işleme, overlap, skor
-│       ├── models/             # ONNX ağırlıkları (git'e girmez)
+│       ├── models/             # Dağıtım ONNX ağırlığı + classes.json
 │       ├── tests/              # sentetik görsellerle pytest
 │       └── Dockerfile
 ├── ml-pipeline/                # Eğitim / export hattı
@@ -184,6 +184,19 @@ curl -X POST http://localhost:8001/v1/analyze \
 
 ONNX ağırlığı yoksa yanıt `backend: "heuristic"` döner. Ayrıntılı sözleşme ve örnek yanıt: [`services/ai-service/README.md`](services/ai-service/README.md).
 
+**Eğitilmiş model sınıfları (4):**
+
+| Sınıf | Rapor karşılığı |
+| --- | --- |
+| `vehicle_on_walkway` | Kaldırım işgali (araç/motosiklet) |
+| `street_furniture` | Kaldırım işgali (masa-sandalye) · Sabit engel |
+| `construction_material` | Geçici engel (bariyer, koni, inşaat malzemesi) |
+| `surface_defect` | Yüzey bozulması (çukur, çatlak) |
+
+Yaya geçidi ihlali ayrı sınıf değildir: model `vehicle_on_crosswalk` etiketi üretmez; araç kutusu yaya geçidi maskesiyle kaldırımdan daha çok örtüşürse AI servisi etiketi `vehicle_on_crosswalk`'a yükseltir (`class_id` model çıktısı olarak `0` kalır).
+
+Kendi fotoğrafınla test etmek için panelde **AI Deneme** (`/sandbox`) sayfasını kullanabilirsin; yüklenen görseller saklanmaz ve ihbar oluşturmaz.
+
 ### 3) Yalnızca veritabanı ile çalışın
 
 ```bash
@@ -242,6 +255,8 @@ npm run web:test             # oturum, H3 ve biçimlendirme testleri
   yalnızca anonimleştirilmiş kopyayı görür.
 - MapLibre worker'ı `predev` / `prebuild` / `prestart` script'leriyle `public/` altına otomatik
   kopyalanır.
+- **AI Deneme** (`/sandbox`): kendi fotoğrafını yükle, modelin tespit kutularını, ihlal skorunu ve
+  kararını gör. Model kartı v2 doğrulama metriklerini ve rapor kapsamını gösterir.
 
 Ayrıntılar: [`apps/web/README.md`](apps/web/README.md).
 
@@ -318,6 +333,18 @@ Yeni ihbar `AI_ANALYSIS_ENABLED=true` iken AI servisine (`POST /v1/analyze`) gö
   `shared/heuristic-score.ts` devreye girer; ihbar kaybolmaz, karar eşikleriyle sınıflanır.
 - AI çıktısı her durumda `reports.ai_metadata` altında tanılama olarak saklanır ve
   inceleme ekranında gösterilir. `AI_ANALYSIS_REQUIRED=true` iken hata 503 ile reddedilir.
+
+### Model doğrulama özeti (v2)
+
+| Ölçüt | Doğrulama (val) | Gerçek dünya (Wikimedia) |
+| --- | --- | --- |
+| Genel | mAP50 0,615 · mAP50-95 0,387 · P 0,683 · R 0,568 | — |
+| `vehicle_on_walkway` | mAP50 0,774 | recall **%100** (10/10), doğru sınıf %100 |
+| `street_furniture` (masa-sandalye) | mAP50 0,403 | recall **%100** (11/11), doğru sınıf %100 |
+| `construction_material` | mAP50 0,887 | — |
+| `surface_defect` | mAP50 0,394 | — |
+
+Tüm gerçek dünya ölçümlerinde yanlış otomatik kabul **%0**'dır; kaldırım kanıtı olmayan yüksek skorlu tespitler `manual_review` bandına düşer. Eğitim verisi 12.813 train / 2.023 val / 486 test görsel, 50.481 etiketli kutu içerir. Metriklerin ayrıntısı ve yeniden üretim komutları: [`ml-pipeline/README.md`](ml-pipeline/README.md).
 
 ### Demo verisi (İstanbul)
 
@@ -430,7 +457,7 @@ Tüm alanlar ve kısıtlar için [`infra/init.sql`](infra/init.sql).
 | --- | --- | --- |
 | 0 | Monorepo iskeleti, README, .gitignore, docker-compose, PostGIS/H3 şeması | ✅ |
 | 1 | Expo mobil iskeleti, kamera/GPS/zaman doğrulama, API iskeleti ve migrasyonlar | ✅ |
-| 2 | AI servisi: ONNX Runtime, tespit/segmentasyon hattı, overlap, skor füzyonu, karar ve testler | ✅ (ağırlık/eğitim bekliyor) |
+| 2 | AI servisi: ONNX Runtime, tespit/segmentasyon hattı, overlap, skor füzyonu, karar ve testler | ✅ 4 sınıflı YOLO11s dedektör (ONNX) + gerçek dünya ölçümü |
 | 3 | KVKK anonimleştirme, mükerrer kontrol, karar hattı ve entegrasyon testleri | ✅ (PII modeli heuristic) |
 | 4 | Next.js + MapLibre belediye paneli, inceleme kuyruğu | ✅ |
 | 5 | Yönetici ayarları + sistem denetimi, AI skorlama hattı, sunucu tarafı H3 analitiği, İstanbul demo verisi | ✅ (DBSCAN / Gi* sıcak nokta analizi bekliyor) |
@@ -444,6 +471,6 @@ Tüm alanlar ve kısıtlar için [`infra/init.sql`](infra/init.sql).
 - Dal adlandırması: `feat/<kısa-ad>`, `fix/<kısa-ad>`, `chore/<kısa-ad>`
 - [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `infra:`
 - Her faz sonunda `git status` kontrolü + anlamlı commit + push
-- Sırlar (`.env`, servis anahtarları) ve model ağırlıkları (`*.pt`, `*.onnx`) **asla** repoya girmez
+- Sırlar (`.env`, servis anahtarları), ham veri setleri ve eğitim ağırlıkları (`*.pt`) **asla** repoya girmez; dağıtım için dışa aktarılan ONNX ağırlığı `services/ai-service/models/` altında `classes.json` ile birlikte sürümlenir
 
 Ayrıntılar: [`CONTRIBUTING.md`](CONTRIBUTING.md)

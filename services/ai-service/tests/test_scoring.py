@@ -253,3 +253,56 @@ def test_sidewalk_evidence_keeps_walkway_violation() -> None:
     )
 
     assert promoted[0].label == "vehicle_on_walkway"
+
+
+def test_crosswalk_promotion_keeps_model_class_id_and_box() -> None:
+    # Sınıf kimliği modelin gerçek çıktısını (vehicle=0) korumalı;
+    # yalnızca ihlal etiketi yaya geçidine yükseltilmeli.
+    detection = _detection(1, 2, 11, 22, confidence=0.77)
+
+    promoted = promote_crosswalk_violations(
+        [detection],
+        crosswalk_ratios=[0.30],  # eşiğe tam eşit: yükseltilmeli
+        sidewalk_ratios=[0.10],
+        threshold=0.30,
+    )
+
+    assert promoted[0].label == "vehicle_on_crosswalk"
+    assert promoted[0].class_id == 0
+    assert promoted[0].confidence == pytest.approx(0.77)
+    assert promoted[0].xyxy == detection.xyxy
+
+
+def test_crosswalk_promotion_requires_more_crosswalk_than_sidewalk() -> None:
+    detection = _detection(0, 0, 10, 10)
+
+    promoted = promote_crosswalk_violations(
+        [detection],
+        crosswalk_ratios=[0.45],
+        sidewalk_ratios=[0.45],  # eşit: kaldırım kanıtı daha güçlü değil
+        threshold=0.30,
+    )
+
+    assert promoted[0].label == "vehicle_on_walkway"
+
+
+def test_crosswalk_promotion_ignores_non_vehicle_classes() -> None:
+    furniture = Detection(
+        label="street_furniture",
+        class_id=1,
+        confidence=0.8,
+        x1=0,
+        y1=0,
+        x2=10,
+        y2=10,
+    )
+
+    promoted = promote_crosswalk_violations(
+        [furniture],
+        crosswalk_ratios=[0.95],
+        sidewalk_ratios=[0.0],
+        threshold=0.30,
+    )
+
+    assert promoted[0].label == "street_furniture"
+    assert promoted[0].class_id == 1

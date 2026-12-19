@@ -59,7 +59,12 @@ def _get_json(url: str) -> dict:
         return json.load(response)
 
 
-def search_images(query: str, limit: int) -> list[dict]:
+#: Wikimedia negatif sorgularında aday çıkmadığında kullanılan açık lisanslı
+#: görsel arama ucu (CC lisanslı görseller; kimlik doğrulaması gerekmez).
+OPENVERSE_API = "https://api.openverse.org/v1/images/"
+
+
+def search_commons(query: str, limit: int) -> list[dict]:
     params = {
         "action": "query",
         "generator": "search",
@@ -82,6 +87,37 @@ def search_images(query: str, limit: int) -> list[dict]:
         if not url or mime not in ("image/jpeg", "image/png") or width < 500:
             continue
         items.append({"title": page.get("title", ""), "url": url, "mime": mime})
+    return items
+
+
+def search_openverse(query: str, limit: int) -> list[dict]:
+    params = {"q": query, "page_size": str(min(limit, 20)), "mature": "false"}
+    try:
+        data = _get_json(f"{OPENVERSE_API}?{urllib.parse.urlencode(params)}")
+    except Exception:  # noqa: BLE001 - kaynak erişilemezse boş liste
+        return []
+    items = []
+    for result in data.get("results") or []:
+        url = result.get("thumbnail") or result.get("url")
+        if not url:
+            continue
+        items.append(
+            {
+                "title": result.get("title") or "openverse",
+                "url": url,
+                "mime": "image/jpeg",
+            }
+        )
+        if len(items) >= limit:
+            break
+    return items
+
+
+def search_images(query: str, limit: int) -> list[dict]:
+    """Önce Wikimedia Commons; aday yoksa Openverse'a düşer."""
+    items = search_commons(query, limit)
+    if not items:
+        items = search_openverse(query, limit)
     return items
 
 
@@ -177,8 +213,11 @@ def main(argv: list[str]) -> int:
         items = search_images(query, args.limit)
         print(f"[{label}] {len(items)} aday görsel", flush=True)
         for index, item in enumerate(items):
+            stem = item["title"]
+            if stem.startswith("File:"):
+                stem = stem[5:]
             name = f"{label}_{index:02d}_" + "".join(
-                ch if ch.isalnum() else "_" for ch in item["title"][5:40]
+                ch if ch.isalnum() else "_" for ch in stem[:35]
             ) + ".jpg"
             local = download(item["url"], cache / name)
             if local is None:

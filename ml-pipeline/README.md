@@ -246,6 +246,26 @@ python tools/eval_world.py --positive "cafe tables chairs on sidewalk" \
 | Yanlış otomatik kabul | **%0** |
 | Yanlış alarm (negatifte kutu) | %33 (hiçbiri otomatik onaylanmıyor) |
 
+**Yüzey bozulması ve yaya geçidi (gerçek negatiflerle, Openverse yedeği):**
+
+```bash
+# Negatif sorgularda Wikimedia aday vermezse Openverse API'si kullanılır
+python tools/eval_world.py --positive "parked crosswalk" \
+  --negative "cars driving on road" --expect-label vehicle_on_crosswalk \
+  --limit 15 --delay 0.5 --out runs/eval/crosswalk_neg.json
+
+python tools/eval_world.py --positive "damaged sidewalk" \
+  --negative "clean sidewalk" --expect-label surface_defect \
+  --limit 15 --delay 0.5 --out runs/eval/surface_neg.json
+```
+
+| Ölçüt | Yaya geçidi (14 poz / 15 neg) | Yüzey bozulması (11 poz / 15 neg) |
+| --- | --- | --- |
+| Negatif yanlış otomatik kabul | **%0** (max skor 0,899, manuel) | **%0** (max skor 0,718) |
+| Pozitif etiket recall | %7,1 (1/14, `vehicle_on_crosswalk`) | %27,3 (3/11, `surface_defect`) |
+| Tespit recall | %71,4 | %81,8 |
+| Skor medyanı (poz / neg) | — | 0,607 / 0,318 |
+
 **Yorum:** Dedektör hem aracı hem masa/sandal/engeli güvenilir buluyor.
 Ancak "kaldırımda mı, yolda mı" ayrımı Cityscapes tabanlı segmenter'ın alan
 farkı (domain gap) nedeniyle hâlâ güvenilir değil; bu yüzden

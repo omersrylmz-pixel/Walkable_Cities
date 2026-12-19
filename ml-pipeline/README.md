@@ -14,20 +14,23 @@ Veri seti hazırlama, etiket dönüşümü/doğrulama, model eğitimi, değerlen
 | Özellik | Değer |
 | --- | --- |
 | Mimari | YOLO11s (Ultralytics, COCO ön eğitimli) |
-| Veri seti | Kaggle illegal-parking + COCO 2017 mobilya + Genova yol hasarı + Roboflow çukur + trafik konisi |
-| Görsel / kutu | 12.813 görsel (train) / 2.023 (val) / 486 (test); train kutuları: araç 32.041, mobilya 17.573, inşaat 132, yüzey 735 (toplam 50.481) |
+| Veri seti | Kaggle illegal-parking + COCO 2017 mobilya + Genova yol hasarı + Roboflow çukur + trafik konisi + `keremberke/pothole-segmentation` + RDD2022 United_States (D00–D40) |
+| Görsel / kutu | 16.976 görsel (train) / 2.749 (val) / 491 (test); train kutuları: araç 32.041, mobilya 17.573, inşaat 132, yüzey 10.200 (toplam 59.946) |
 | Sınıflar | `vehicle_on_walkway`, `street_furniture`, `construction_material`, `surface_defect` |
-| Eğitim | 25 epoch (v2, v1 ağırlıklarından ince ayar), imgsz 640, batch 16, RTX 4070 |
-| Doğrulama (val) | mAP50 0,615 · mAP50-95 0,387 · precision 0,683 · recall 0,568 |
+| Eğitim | 25 epoch (v3, v2 ağırlıklarından ince ayar), imgsz 640, batch 16, RTX 4070 |
+| Doğrulama (val) | mAP50 0,670 · mAP50-95 0,422 · precision 0,668 · recall 0,639 |
 
-Sınıf bazlı doğrulama (val, 2.023 görsel / 7.057 kutu):
+Sınıf bazlı doğrulama (val, 2.749 görsel / 8.721 kutu):
 
 | Sınıf | Görsel | Kutu | Precision | Recall | mAP50 | mAP50-95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `vehicle_on_walkway` | 734 | 2.558 | 0,784 | 0,710 | **0,774** | 0,540 |
-| `street_furniture` (masa/sandalye/bank/levha) | 1.413 | 4.084 | 0,567 | 0,373 | 0,403 | 0,248 |
-| `construction_material` (koni/inşaat) | 8 | 37 | 0,816 | 0,838 | **0,887** | 0,579 |
-| `surface_defect` (çukur/çatlak) | 179 | 378 | 0,565 | 0,352 | 0,394 | 0,183 |
+| `vehicle_on_walkway` | 734 | 2.558 | 0,786 | 0,724 | **0,780** | 0,552 |
+| `street_furniture` (masa/sandalye/bank/levha) | 1.413 | 4.084 | 0,574 | 0,375 | 0,399 | 0,244 |
+| `construction_material` (koni/inşaat) | 8 | 37 | 0,696 | 0,865 | **0,882** | 0,556 |
+| `surface_defect` (çukur/çatlak) | 1.944 | 2.042 | 0,618 | 0,592 | **0,618** | 0,336 |
+
+> **v2 → v3 (yüzey verisi genişletmesi):** val mAP50 0,615 → **0,670**, mAP50-95 0,387 → **0,422**, recall 0,568 → **0,639**. En büyük kazanç `surface_defect`: mAP50 0,394 → **0,618**, mAP50-95 0,183 → **0,336** (val yüzey kutusu 378 → 2.042). Araç mAP50 0,774 → 0,780; `construction_material` 0,887 → 0,882 (val'de yalnızca 8 görsel / 37 kutu olduğu için dalgalanmaya açık); `street_furniture` 0,403 → 0,399 (COCO mobilya etiket gürültüsü sürüyor).
+
 
 > **Neden v1'de araç mAP50 0,92 iken v2'de 0,77?** v1 doğrulaması yalnızca
 > Kaggle park görsellerini içeriyordu. v2'de COCO sahnelerindeki araçlar da
@@ -265,6 +268,18 @@ python tools/eval_world.py --positive "damaged sidewalk" \
 | Pozitif etiket recall | %7,1 (1/14, `vehicle_on_crosswalk`) | %27,3 (3/11, `surface_defect`) |
 | Tespit recall | %71,4 | %81,8 |
 | Skor medyanı (poz / neg) | — | 0,607 / 0,318 |
+
+**v3 ince ayarıyla yeniden ölçüm (aynı protokol; aday görseller arama sonuçlarına göre değişebilir):**
+
+| Ölçüm | Sonuç |
+| --- | --- |
+| Araç (`vehicle_v3`) | Doğru sınıf 8/10 (kalan 2 aday alakasız: tabela/harita) · yanlış otomatik kabul **0/10** |
+| Masa/sandalye (`furniture_v3`) | Tespit **12/12**, doğru sınıf **%100** · negatiflerde tespit %14,3 (önce %33) · yanlış otomatik kabul **0/7** |
+| Yaya geçidi (`crosswalk_neg_v3`: 14 poz / 12 neg) | `vehicle_on_crosswalk` 1/14 · yanlış otomatik kabul **0/12** (max skor 0,895, manuel) |
+| Yüzey (`surface_neg_v3`: 15 poz / 14 neg) | `surface_defect` etiket recall 3/15 (%20) · tespit recall %80 · yanlış otomatik kabul **0/14** (max 0,878); poz medyan 0,526 |
+| Genel saha (`world2_v3`: 24 poz / 25 neg) | Negatif otomatik kabul **0/25** · pozitif otomatik kabul 1/24, manuel 23/24 |
+
+Bozuk kaldırım pozitiflerinde (`surface_before` → v3): `surface_defect` yakalama 2/15 → **3/15** (%13,3 → %20); Woodstock 0,59 `auto_reject` → **0,77 `manual_review`** (`surface_defect`); "Snow and damaged sidewalk panel" 0,77 → **0,88 `auto_accept`**.
 
 **Yorum:** Dedektör hem aracı hem masa/sandal/engeli güvenilir buluyor.
 Ancak "kaldırımda mı, yolda mı" ayrımı Cityscapes tabanlı segmenter'ın alan

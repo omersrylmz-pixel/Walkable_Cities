@@ -59,7 +59,7 @@ Her faz küçük, test edilebilir ve commit'lenebilir adımlardan oluşur. Bir f
 **Hedef:** Gerçek çıkarım hattı ve overlap hesabı.
 
 - [x] `ml-pipeline`: veri seti dönüştürücüleri, etiket doğrulama raporu
-- [x] 4 sınıflı YOLO11s dedektör eğitimi + ONNX export (mAP50 0,615; gerçek dünya araç ve masa/sandalye recall %100)
+- [x] 4 sınıflı YOLO11s dedektör eğitimi + ONNX export (v3: mAP50 0,670, mAP50-95 0,422; yüzey mAP50-95 0,183 → 0,336; gerçek dünya mobilya recall %100, negatif otomatik kabul %0)
 - [ ] YOLO26 / RF-DETR alternatif mimari karşılaştırması (mAP50, mAP50-95)
 - [ ] Kaldırım / yaya geçidi segmentasyon modeli (mIoU raporu) — Cityscapes tabanlı kaldırım segmenter devrede, kendi kaldırım verisiyle ince ayar açık
 - [x] Yaya geçidi dedektörü (CDSet-3434, YOLO11n) — val mAP50 0,993; binary test %87,3 yakalama / %0,8 yanlış alarm; `vehicle_on_crosswalk` yükseltme kuralı

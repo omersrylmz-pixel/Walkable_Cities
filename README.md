@@ -334,17 +334,17 @@ Yeni ihbar `AI_ANALYSIS_ENABLED=true` iken AI servisine (`POST /v1/analyze`) gö
 - AI çıktısı her durumda `reports.ai_metadata` altında tanılama olarak saklanır ve
   inceleme ekranında gösterilir. `AI_ANALYSIS_REQUIRED=true` iken hata 503 ile reddedilir.
 
-### Model doğrulama özeti (v2)
+### Model doğrulama özeti (v3)
 
 | Ölçüt | Doğrulama (val) | Gerçek dünya (Wikimedia) |
 | --- | --- | --- |
-| Genel | mAP50 0,615 · mAP50-95 0,387 · P 0,683 · R 0,568 | — |
-| `vehicle_on_walkway` | mAP50 0,774 | recall **%100** (10/10), doğru sınıf %100 |
-| `street_furniture` (masa-sandalye) | mAP50 0,403 | recall **%100** (11/11), doğru sınıf %100 |
-| `construction_material` | mAP50 0,887 | — |
-| `surface_defect` | mAP50 0,394 | — |
+| Genel | mAP50 0,670 · mAP50-95 0,422 · P 0,668 · R 0,639 | — |
+| `vehicle_on_walkway` | mAP50 0,780 | tespit 8/10 · doğru sınıf 8/10 (kalan 2 aday alakasız görsel) |
+| `street_furniture` (masa-sandalye) | mAP50 0,399 | tespit **12/12** · doğru sınıf **%100** |
+| `construction_material` | mAP50 0,882 | — |
+| `surface_defect` | mAP50 **0,618** (mAP50-95 0,336) | etiket yakalama 3/15 (%20) · skor medyanı 0,526 |
 
-Tüm gerçek dünya ölçümlerinde yanlış otomatik kabul **%0**'dır; kaldırım kanıtı olmayan yüksek skorlu tespitler `manual_review` bandına düşer. Eğitim verisi 12.813 train / 2.023 val / 486 test görsel, 50.481 etiketli kutu içerir. Metriklerin ayrıntısı ve yeniden üretim komutları: [`ml-pipeline/README.md`](ml-pipeline/README.md).
+Tüm gerçek dünya negatif ölçümlerinde yanlış otomatik kabul **%0**'dır (araç 0/10, mobilya 0/7, yaya geçidi 0/12, yüzey 0/14, genel saha testi 0/25); kaldırım kanıtı olmayan yüksek skorlu tespitler `manual_review` bandına düşer. Eğitim verisi 16.976 train / 2.749 val / 491 test görsel, 59.946 etiketli kutu içerir. Metriklerin ayrıntısı ve yeniden üretim komutları: [`ml-pipeline/README.md`](ml-pipeline/README.md).
 
 **Sınıf-duyarlı skorlama ve konum kanıtı:** Tüm tespitler `surface_defect` ise skor, kapsama yerine bozulmanın zemin (kaldırım∪yol) üzerindeki örtüşmesini kullanır (`0,65·güven + 0,20·zemin + 0,15·ağırlık`); `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` güvenlik kapısı yüzeyde bu zemin örtüşmesine bakar. Araç/mobilya/inşaat tespitlerinde kanıt yürünebilir alan (kaldırım∪yaya geçidi) örtüşmesidir. Yüzey verisi Genova yol hasarı + Roboflow çukur + `keremberke/pothole-segmentation` + RDD2022 United_States (D00–D40) kaynaklarıyla genişletildi (yüzey kutuları 735 → 10.200 train / 2.042 val).
 

@@ -2,6 +2,16 @@
 
 Bu dosya projedeki önemli değişiklikleri faz bazında özetler. Ayrıntılı geçmiş için `git log --oneline` kullanılabilir.
 
+## Dedektör v3 — Yüzey Bozulması İnce Ayarı (2026-12-19)
+
+- **Eğitim:** `yaya-multiclass-v3`, v2 ağırlıklarından 25 epoch ince ayar (16.976 train / 2.749 val görsel, 59.946 etiketli kutu; yüzey kutuları 735 → **10.200**). İlk deneme 12 epoch sonrası dışarıdan sonlandırıldı (traceback yok); `last.pt`'den 13 → 25. epoch olarak resume edildi, temiz tamamlandı.
+- **Doğrulama (val):** mAP50 **0,670** (v2 0,615) · mAP50-95 **0,422** (0,387) · P 0,668 · R **0,639** (0,568). Sınıf bazlı mAP50 / mAP50-95: araç 0,780 / 0,552 · mobilya 0,399 / 0,244 · inşaat 0,882 / 0,556 · **yüzey 0,618 / 0,336** (v2: 0,394 / 0,183).
+- **Yayın:** dinamik ONNX (37,8 MB) `services/ai-service/models/detector.onnx` ile değiştirildi; AI servisi yeniden derlendi, `/v1/models` detector sürümü `f9537880bb60`.
+- **Saha yeniden ölçümü:** negatif otomatik kabul tüm setlerde **%0** (araç 0/10, mobilya 0/7, yaya geçidi 0/12, yüzey 0/14, genel saha 0/25). Mobilya tespiti 12/12 (%100), negatiflerde yanlış tespit %33 → %14,3. Bozuk kaldırım pozitiflerinde `surface_defect` yakalama %13,3 → %20; Woodstock 0,59 `auto_reject` → **0,77 `manual_review`**; "Snow and damaged sidewalk panel" 0,77 → **0,88 `auto_accept`**.
+- **Gözlem:** Gerçek dünya yüzey etiket yakalaması (%20) hâlâ sınırlı; model bozuk kaldırımı çoğunlukla araç/mobilya olarak etiketliyor ya da düşük skorla reddediyor. `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` kapısı yanlış otomatik kabulü engelliyor.
+- **Panel `/sandbox`:** dedektör kartı v3 metrikleriyle güncellendi (mAP50 0,670 · mAP50-95 0,422 · P 0,668 · R 0,639; 16.976 görsel / 59.946 kutu; yüzey mAP50-95 0,183 → 0,336).
+- Testler: web typecheck + 34 vitest geçti.
+
 ## Yaya Geçidi Dedektörü ve Sınıf-Duyarlı Yüzey Skorlaması (2026-12-18 – 2026-12-19)
 
 - **Yaya geçidi modeli (`crosswalk-v1`):** CDSet-3434 ile YOLO11n dedektörü eğitildi; val (308 görsel / 283 kutu) mAP50 **0,993**, mAP50-95 **0,782**, P 0,970, R 0,965. `binary_testset_1770` (354 pozitif / 1.416 negatif) üzerinde eşik 0,35 ile pozitif yakalama **%87,3**, yanlış alarm **%0,8** (eşik 0,25: %87,6 / %1,4).

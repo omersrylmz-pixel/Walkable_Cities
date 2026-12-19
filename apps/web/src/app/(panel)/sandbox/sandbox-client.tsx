@@ -50,12 +50,12 @@ interface ModelsResponse {
 }
 
 const TRAINING = [
-  { label: 'Doğrulama mAP50', value: '0,615' },
-  { label: 'mAP50-95', value: '0,387' },
-  { label: 'Kesinlik (precision)', value: '0,683' },
-  { label: 'Duyarlılık (recall)', value: '0,568' },
-  { label: 'Eğitim görseli', value: '12.813' },
-  { label: 'Etiketli kutu', value: '50.481' },
+  { label: 'Doğrulama mAP50', value: '0,670' },
+  { label: 'mAP50-95', value: '0,422' },
+  { label: 'Kesinlik (precision)', value: '0,668' },
+  { label: 'Duyarlılık (recall)', value: '0,639' },
+  { label: 'Eğitim görseli', value: '16.976' },
+  { label: 'Etiketli kutu', value: '59.946' },
 ];
 
 const CROSSWALK_TRAINING = [
@@ -210,7 +210,7 @@ export function SandboxClient() {
               <div>
                 <CardTitle>Eğitilmiş model — YOLO11s (4 sınıf)</CardTitle>
                 <CardDescription>
-                  Kaggle illegal-parking, COCO mobilya, Genova yol hasarı, çukur (pothole-seg) ve RDD2022 yol hasarı veri setleriyle eğitildi.
+                  Kaggle illegal-parking, COCO mobilya, Genova yol hasarı, çukur (pothole-seg) ve RDD2022 yol hasarı veri setleriyle eğitildi; v3 ince ayarında yüzey bozulması mAP50-95 0,183 → 0,336.
                 </CardDescription>
               </div>
             </div>

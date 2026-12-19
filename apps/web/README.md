@@ -82,8 +82,9 @@ yüklenen görseller saklanmaz ve ihbar oluşturmaz.
   doğrudan AI servisine gitmez) → tespit kutuları, ihlal skoru, karar bandı ve gerekçe.
 - **İstemci doğrulaması:** JPEG/PNG/WebP ve en fazla 12 MB (`src/lib/sandbox-upload.ts`);
   sunucu tarafı sınırlar yine de geçerlidir. "Temizle" önizlemeyi ve sonucu sıfırlar.
-- **Model kartı:** v2 doğrulama metrikleri (mAP50 0,615 · mAP50-95 0,387 · precision 0,683 ·
-  recall 0,568; 12.813 görsel, 50.481 kutu), rapor kapsamındaki 5 ihlal türünün model karşılıkları.
+- **Model kartı:** v3 doğrulama metrikleri (mAP50 0,670 · mAP50-95 0,422 · precision 0,668 ·
+  recall 0,639; 16.976 görsel, 59.946 kutu; yüzey bozulması mAP50-95 0,183 → 0,336), yaya geçidi dedektörü
+  metrik kartı ve rapor kapsamındaki 5 ihlal türünün model karşılıkları.
 - **Sınıf etiketleri:** `vehicle_on_walkway`, `vehicle_on_crosswalk` (yaya geçidi yükseltmesi),
   `street_furniture` (masa-sandalye + sabit engel), `construction_material`, `surface_defect`.
 - **API uçları:** `GET /api/ai/models` ve `POST /api/ai/analyze` (oturum gerekli; AI adresi

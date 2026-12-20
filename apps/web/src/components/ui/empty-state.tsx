@@ -10,13 +10,13 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card/60 px-6 py-14 text-center">
-      <span aria-hidden="true" className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-muted">
-        <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/50" />
-      </span>
+    <div className="flex flex-col items-start justify-center gap-1.5 rounded-[3px] border border-dashed border-border bg-card/70 px-5 py-10 text-left">
+      <p className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+        Kayıt yok
+      </p>
       <p className="text-sm font-semibold">{title}</p>
       {description ? (
-        <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
+        <p className="max-w-md text-[13px] leading-relaxed text-muted-foreground">{description}</p>
       ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

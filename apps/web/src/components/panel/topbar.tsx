@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Search, ShieldCheck } from 'lucide-react';
+import { LogOut, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -29,51 +29,50 @@ export function Topbar({
   const current = navItemForPath(pathname);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur-xl">
-      <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-center gap-2 text-[13px]">
-          <span className="hidden items-center gap-1.5 font-medium text-muted-foreground sm:flex">
-            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-ink text-white">
-              <ShieldCheck aria-hidden="true" className="h-3 w-3" />
-            </span>
-            Yaya Paneli
+    <header className="sticky top-0 z-30 border-b border-border bg-card">
+      <div className="flex h-12 items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2 font-mono text-[11px]">
+          <span className="hidden text-muted-foreground sm:inline">SİSTEM /</span>
+          <span className="truncate font-sans text-[13px] font-semibold tracking-tight">
+            {current?.label ?? 'Panel'}
           </span>
-          <span aria-hidden="true" className="hidden text-border sm:block">
-            /
-          </span>
-          <span className="truncate font-semibold text-foreground">{current?.label ?? 'Panel'}</span>
         </div>
 
         <form action="/reports" method="get" className="hidden min-w-0 flex-1 justify-center md:flex">
-          <label className="relative w-full max-w-md">
+          <label className="relative w-full max-w-sm">
             <span className="sr-only">Takip kodu veya ihbar ara</span>
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <input
               type="search"
               name="search"
-              placeholder="Takip kodu veya ihbar ara…"
+              placeholder="Takip kodu veya ihbar ara"
               autoComplete="off"
-              className="h-10 w-full rounded-xl border border-border bg-card/80 pl-10 pr-4 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/20 focus:border-ring focus:ring-2 focus:ring-ring/15"
+              className="h-8 w-full rounded-[3px] border border-border bg-background pl-8 pr-12 text-[12px] outline-none transition-colors placeholder:text-muted-foreground/70 hover:border-foreground/25 focus:border-foreground/50 focus:ring-2 focus:ring-ring/20"
             />
+            <span aria-hidden="true" className="kbd absolute right-2 top-1/2 -translate-y-1/2">
+              ⏎
+            </span>
           </label>
         </form>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden items-center gap-2.5 sm:flex">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-white">
+        <div className="flex items-center gap-2.5">
+          <div className="hidden items-center gap-2 border-r border-border pr-3 sm:flex">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[3px] bg-primary font-mono text-[10px] font-semibold text-primary-foreground">
               {initials(user.name)}
             </span>
-            <div className="min-w-0 text-right">
-              <p className="truncate text-[13px] font-semibold leading-4">{user.name}</p>
-              <p className="truncate text-[11px] text-muted-foreground">{ROLE_LABELS[user.role]}</p>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-[12px] font-medium">{user.name}</p>
+              <p className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
+                {ROLE_LABELS[user.role]}
+              </p>
             </div>
           </div>
           <form action="/api/auth/logout" method="post">
-            <Button type="submit" variant="outline" size="sm">
-              <LogOut aria-hidden="true" className="h-4 w-4" />
+            <Button type="submit" variant="ghost" size="sm" className="h-8 px-2">
+              <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Çıkış</span>
               <span className="sr-only sm:hidden">Çıkış yap</span>
             </Button>
@@ -81,8 +80,8 @@ export function Topbar({
         </div>
       </div>
 
-      <nav aria-label="Mobil menü" className="border-t border-border/60 lg:hidden">
-        <ul className="flex gap-1 overflow-x-auto px-3 py-2">
+      <nav aria-label="Mobil menü" className="border-t border-border lg:hidden">
+        <ul className="flex gap-0.5 overflow-x-auto px-2 py-1.5">
           {items.map((item) => {
             const active = isActivePath(pathname, item.href);
             const Icon = item.icon;
@@ -92,9 +91,9 @@ export function Topbar({
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                    'flex items-center gap-1.5 whitespace-nowrap rounded-[2px] px-2.5 py-1.5 text-xs font-medium transition-colors',
                     active
-                      ? 'bg-ink text-white'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >

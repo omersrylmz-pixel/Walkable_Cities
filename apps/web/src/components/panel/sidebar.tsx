@@ -14,24 +14,24 @@ export function Sidebar({ role }: { role: Role }) {
   const items = visibleNavItems(role);
 
   return (
-    <aside className="sticky top-0 hidden h-screen flex-col bg-ink text-white lg:flex">
-      <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-accent-foreground shadow-inner-line">
-          <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+    <aside className="sticky top-0 hidden h-screen flex-col border-r border-white/10 bg-ink text-white lg:flex">
+      <div className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-white/15 bg-white/[0.05] text-accent">
+          <ShieldCheck aria-hidden="true" className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold tracking-tight">Yaya Paneli</p>
-          <p className="truncate text-[11px] font-medium uppercase tracking-[0.14em] text-white/45">
-            Belediye yönetimi
+          <p className="truncate text-[12px] font-semibold tracking-[0.12em]">YAYA PANELİ</p>
+          <p className="truncate font-mono text-[9px] uppercase tracking-[0.14em] text-white/40">
+            Belediye operasyon sistemi
           </p>
         </div>
       </div>
 
-      <nav aria-label="Ana menü" className="flex-1 space-y-1 overflow-y-auto p-3">
-        <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">
-          Çalışma alanı
+      <nav aria-label="Ana menü" className="flex-1 overflow-y-auto py-3">
+        <p className="px-4 pb-1.5 font-mono text-[9px] font-medium uppercase tracking-[0.18em] text-white/30">
+          Modüller
         </p>
-        {items.map((item) => {
+        {items.map((item, index) => {
           const active = isActivePath(pathname, item.href);
           const Icon = item.icon;
           return (
@@ -40,50 +40,47 @@ export function Sidebar({ role }: { role: Role }) {
               href={item.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'group relative flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
+                'flex items-center gap-2.5 border-l-2 px-4 py-2 text-[13px] transition-colors',
                 active
-                  ? 'bg-white/[0.08] text-white'
-                  : 'text-white/60 hover:bg-white/[0.05] hover:text-white',
+                  ? 'border-accent bg-white/[0.07] font-medium text-white'
+                  : 'border-transparent text-white/55 hover:bg-white/[0.03] hover:text-white',
               )}
             >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent transition-opacity',
-                  active ? 'opacity-100' : 'opacity-0',
-                )}
-              />
               <Icon
                 aria-hidden="true"
                 className={cn(
-                  'mt-0.5 h-4 w-4 shrink-0 transition-colors',
-                  active ? 'text-accent' : 'text-white/40 group-hover:text-white/70',
+                  'h-[15px] w-[15px] shrink-0',
+                  active ? 'text-accent' : 'text-white/35',
                 )}
               />
-              <span className="min-w-0">
-                <span className="block leading-5">{item.label}</span>
-                <span
-                  className={cn(
-                    'block truncate text-[11px] font-normal',
-                    active ? 'text-white/55' : 'text-white/35',
-                  )}
-                >
-                  {item.description}
-                </span>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'font-mono text-[10px] tabular-nums',
+                  active ? 'text-white/45' : 'text-white/20',
+                )}
+              >
+                {String(index + 1).padStart(2, '0')}
               </span>
             </Link>
           );
         })}
       </nav>
 
-      <div className="border-t border-white/10 p-4">
-        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+      <div className="space-y-2 border-t border-white/10 px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/35">
             Oturum rolü
-          </p>
-          <p className="mt-0.5 text-sm font-medium text-white">{ROLE_LABELS[role]}</p>
+          </span>
+          <span className="truncate text-[12px] font-medium text-white">
+            {ROLE_LABELS[role]}
+          </span>
         </div>
-        <p className="mt-3 text-center text-[11px] text-white/35">Faz 4 · v0.1.0</p>
+        <div className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-white/30">
+          <span>Platform</span>
+          <span>v0.4.0</span>
+        </div>
       </div>
     </aside>
   );

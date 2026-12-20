@@ -36,29 +36,29 @@ export function Pagination({
   return (
     <nav
       aria-label="Sayfalama"
-      className="flex flex-col items-center justify-between gap-3 border-t border-border/70 pt-4 sm:flex-row"
+      className="flex flex-col items-center justify-between gap-3 border-t border-border pt-3 sm:flex-row"
     >
-      <p className="text-sm text-muted-foreground">
-        Toplam <span className="font-semibold text-foreground">{total}</span> kayıt · Sayfa{' '}
-        <span className="font-semibold text-foreground">{page}</span> / {pageCount}
+      <p className="font-mono text-[11px] text-muted-foreground">
+        TOPLAM <span className="font-semibold text-foreground">{total}</span> KAYIT · SAYFA{' '}
+        <span className="font-semibold text-foreground">{page}</span>/{pageCount}
       </p>
-      <div className="flex gap-2">
+      <div className="flex gap-1.5">
         {hasPrev ? (
           <Link
             href={hrefFor(Math.max(0, offset - limit))}
             className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
           >
-            Önceki
+            ← Önceki
           </Link>
         ) : (
           <span
             aria-disabled="true"
             className={cn(
               buttonVariants({ variant: 'outline', size: 'sm' }),
-              'pointer-events-none opacity-50',
+              'pointer-events-none opacity-40',
             )}
           >
-            Önceki
+            ← Önceki
           </span>
         )}
         {hasNext ? (
@@ -66,17 +66,17 @@ export function Pagination({
             href={hrefFor(offset + limit)}
             className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
           >
-            Sonraki
+            Sonraki →
           </Link>
         ) : (
           <span
             aria-disabled="true"
             className={cn(
               buttonVariants({ variant: 'outline', size: 'sm' }),
-              'pointer-events-none opacity-50',
+              'pointer-events-none opacity-40',
             )}
           >
-            Sonraki
+            Sonraki →
           </span>
         )}
       </div>

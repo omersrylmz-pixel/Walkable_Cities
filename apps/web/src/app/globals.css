@@ -4,53 +4,53 @@
 
 @layer base {
   :root {
-    /* Yüzeyler */
-    --background: 220 33% 98%;
-    --foreground: 224 45% 9%;
+    /* Yüzeyler — düz, nötr mühendislik çalışma alanı */
+    --background: 220 14% 95%;
+    --foreground: 222 30% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 224 45% 9%;
+    --card-foreground: 222 30% 11%;
 
-    /* Mürekkep ana renk: butonlar, başlıklar */
-    --primary: 224 45% 9%;
+    /* Ana mürekkep: butonlar, başlıklar */
+    --primary: 222 28% 14%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 22% 94%;
-    --secondary-foreground: 224 40% 14%;
-    --muted: 220 22% 95%;
-    --muted-foreground: 220 9% 42%;
+    --secondary: 220 12% 91%;
+    --secondary-foreground: 222 28% 14%;
+    --muted: 220 14% 93%;
+    --muted-foreground: 220 9% 40%;
 
-    /* Marka vurgusu: mobil ile aynı amber */
-    --accent: 43 96% 47%;
-    --accent-foreground: 32 60% 12%;
+    /* Tek işlevsel vurgu: güvenlik amberi (az kullanılır) */
+    --accent: 36 92% 46%;
+    --accent-foreground: 30 40% 8%;
 
-    --destructive: 356 72% 47%;
+    --destructive: 356 68% 42%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 16% 89%;
-    --input: 220 16% 86%;
-    --ring: 224 45% 9%;
+    --border: 220 12% 82%;
+    --input: 220 12% 74%;
+    --ring: 36 92% 46%;
 
-    --radius: 0.875rem;
+    --radius: 0.25rem;
   }
 
   .dark {
-    --background: 224 40% 7%;
-    --foreground: 210 40% 96%;
-    --card: 224 33% 10%;
-    --card-foreground: 210 40% 96%;
-    --primary: 43 96% 52%;
-    --primary-foreground: 32 60% 10%;
-    --secondary: 222 28% 16%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 222 28% 15%;
-    --muted-foreground: 218 14% 66%;
-    --accent: 43 96% 52%;
-    --accent-foreground: 32 60% 10%;
+    --background: 222 24% 9%;
+    --foreground: 220 14% 92%;
+    --card: 222 22% 12%;
+    --card-foreground: 220 14% 92%;
+    --primary: 36 92% 50%;
+    --primary-foreground: 30 40% 8%;
+    --secondary: 222 18% 17%;
+    --secondary-foreground: 220 14% 92%;
+    --muted: 222 18% 16%;
+    --muted-foreground: 220 10% 64%;
+    --accent: 36 92% 50%;
+    --accent-foreground: 30 40% 8%;
     --destructive: 356 66% 52%;
     --destructive-foreground: 0 0% 100%;
-    --border: 222 24% 19%;
-    --input: 222 24% 23%;
-    --ring: 43 96% 52%;
+    --border: 222 16% 22%;
+    --input: 222 16% 28%;
+    --ring: 36 92% 52%;
   }
 
   * {
@@ -71,11 +71,11 @@
   h1,
   h2,
   h3 {
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
   }
 
   ::selection {
-    background: hsl(var(--accent) / 0.35);
+    background: hsl(var(--accent) / 0.28);
   }
 
   :focus-visible {
@@ -96,49 +96,45 @@
 
 @layer components {
   .skip-link {
-    @apply sr-only rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground;
+    @apply sr-only rounded-[3px] bg-primary px-4 py-2 text-sm font-medium text-primary-foreground;
   }
 
   .skip-link:focus {
     @apply not-sr-only fixed left-4 top-4 z-50;
   }
 
-  /* Panel ana yüzeyi: çok hafif ışık huzmesi */
+  /* Panel tuvali: düz nötr zemin, ışık huzmesi yok */
   .panel-canvas {
     background-color: hsl(var(--background));
-    background-image:
-      radial-gradient(60rem 40rem at 110% -10%, hsl(43 96% 47% / 0.05), transparent 60%),
-      radial-gradient(50rem 30rem at -10% 0%, hsl(224 45% 9% / 0.035), transparent 55%);
-    background-attachment: fixed;
   }
 
-  /* Koyu marka paneli (giriş ekranı) */
+  /* Giriş ekranı sol panel: koyu teknik zemin + ince ızgara */
   .brand-canvas {
-    background-color: #0b1220;
-    background-image:
-      radial-gradient(40rem 30rem at 15% 0%, hsl(43 96% 47% / 0.16), transparent 60%),
-      radial-gradient(35rem 28rem at 90% 100%, hsl(190 90% 45% / 0.14), transparent 55%),
-      linear-gradient(160deg, #0b1220 0%, #101a2e 55%, #0b1220 100%);
+    background-color: #10151f;
   }
 
   .brand-grid {
     background-image:
-      linear-gradient(hsl(0 0% 100% / 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(0 0% 100% / 0.05) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(ellipse at center, black 40%, transparent 75%);
+      linear-gradient(hsl(0 0% 100% / 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(0 0% 100% / 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  /* Teknik etiket: mono, büyük harf, seyrek aralık */
+  .tech-label {
+    @apply font-mono text-[10px] font-medium uppercase leading-4 tracking-[0.14em] text-muted-foreground;
   }
 
   .data-table {
-    @apply w-full border-collapse text-left text-sm;
+    @apply w-full border-collapse text-left text-[13px];
   }
 
   .data-table thead th {
-    @apply whitespace-nowrap border-b border-border bg-muted/40 px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground;
+    @apply whitespace-nowrap border-b border-border bg-muted/60 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground;
   }
 
   .data-table tbody td {
-    @apply border-b border-border/70 px-3 py-3.5 align-middle;
+    @apply border-b border-border/60 px-3 py-2.5 align-middle;
   }
 
   .data-table tbody tr {
@@ -153,28 +149,23 @@
     @apply border-b-0;
   }
 
+  .data-table td.numeric,
+  .data-table th.numeric {
+    @apply text-right font-mono tabular-nums;
+  }
+
   .field-label {
-    @apply text-[13px] font-medium text-foreground;
+    @apply text-[12px] font-medium text-foreground;
+  }
+
+  /* Klavye kısayolu / kod göstergesi */
+  .kbd {
+    @apply inline-flex h-4 min-w-4 items-center justify-center rounded-[2px] border border-border bg-muted px-1 font-mono text-[10px] text-muted-foreground;
   }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
-  }
-
-  .animate-rise {
-    animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }

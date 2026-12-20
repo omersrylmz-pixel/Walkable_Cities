@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // 127.0.0.1 üzerinden açar. Next.js dev sunucusu farklı origin'den gelen
   // istekleri reddettiği için bu origin'i açıkça izinli listeye ekliyoruz.
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
+  // Sol alttaki Next.js geliştirme rozeti kenar çubuğu alt bilgisini kapatmasın.
+  devIndicators: false,
   async headers() {
     return [
       {

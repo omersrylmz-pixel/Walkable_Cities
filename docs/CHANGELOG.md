@@ -2,6 +2,16 @@
 
 Bu dosya projedeki önemli değişiklikleri faz bazında özetler. Ayrıntılı geçmiş için `git log --oneline` kullanılabilir.
 
+## Web Paneli — Mühendislik İş İstasyonu Tasarım Yenilemesi (2026-12-20)
+
+- **Tasarım sistemi:** Nötr açık gri tuval, koyu mürekkep kenar çubuğu ve tek amber vurgu; turkuaz/sky tonları, gradyanlar, parlak gölgeler ve dağıtılmış yuvarlak kartlar kaldırıldı. `--radius: 0.25rem`, `rounded-[3px]` yüzeyler, Cascadia Mono/Consolas yığını, `.tech-label`, `.data-table`/`.numeric`, `.kbd`, `.panel-canvas`, `.brand-canvas`/`.brand-grid` yardımcı sınıfları eklendi.
+- **Ortak bileşenler:** `Card` ince çerçeve + alt çizgili kompakt başlık; `Badge` kare ve 10 px büyük harf; `Button` 32/36 px; ikonsuz `StatCard` (sol 2 px ton şeridi); `PageHeader` 22 px başlık + mono kicker; `EmptyState` "KAYIT YOK" kicker; `ApiErrorPanel` sol amber şerit; `Pagination` mono özet. Tablolarda rozet kalabalığı yerine `StatusMark`/`WorkflowMark` (küçük kare işaret + metin).
+- **Kabuk:** 15 rem koyu kenar çubuğu (tek satır menü, sol amber aktif çizgi, mono `01..06` sıra no, `OTURUM ROLÜ` + `PLATFORM v0.4.0`); 48 px yapışkan düz üst çubuk (`SİSTEM /` kırıntısı, arama + `⏎` kısayolu, kare monogram). Giriş sayfası koyu ızgara panelli marka alanı (mono spec tablosu) + sağda düz form. `next.config.ts` içinde `devIndicators: false` ile geliştirme rozeti kenar çubuğu alt bilgisini kapatmaz.
+- **Sayfa düzenleri:** Panelde tek çerçevede 4 hücreli KPI şeridi, son 5 ihbar tablosu, karar eşikleri ve tür dağılımı; İnceleme kuyruğunda kart gridi yerine skor barlı yoğun iş listesi tablosu ve ince filtre çubuğu; İhbarlarda düz filtre paneli + yoğun tablo (CSV başlıkta); ihbar/inceleme detaylarında yapışkan görsel paneli + sağda tek dosya kartı (`dl` satırları) + vatandaş zaman çizelgesi ve denetim tablosu; AI Deneme'de model kayıt defteri, girdi/sonuç konsolu ve 5/5 rapor kapsamı tablosu.
+- **Harita:** İnce GIS araç çubuğu (çözünürlük, zaman aralığı, durum, ihlal türü), 70vh harita, segmented `Noktalar`/`H3 yoğunluk` geçişi, nötr çelik→amber→mürekkep küme renkleri, altta tek çerçeveli `Mekânsal özet` (H3 sayıları + en yoğun alanlar).
+- **Ayarlar:** İkonsuz kompakt `Karar eşikleri` ve `KVKK ve saklama` kartları, mono inputlar, düz onay kutusu, sol şeritli durum mesajları ve denetim tablosu.
+- **Doğrulama:** `tsc --noEmit` + 34 vitest geçti; canlı QA `panel-shot.mjs` ile tüm sayfalar ve detay rotaları, `diag-upload.mjs` ile `/sandbox` yükleme akışı (`POST /api/ai/analyze` → 200) doğrulandı. Yerel API konteyneri güncel kaynakla yeniden derlendi; liste yanıtlarında takip kodu/iş akışı durumu görünür.
+
 ## Dedektör v3 — Yüzey Bozulması İnce Ayarı (2026-12-19)
 
 - **Eğitim:** `yaya-multiclass-v3`, v2 ağırlıklarından 25 epoch ince ayar (16.976 train / 2.749 val görsel, 59.946 etiketli kutu; yüzey kutuları 735 → **10.200**). İlk deneme 12 epoch sonrası dışarıdan sonlandırıldı (traceback yok); `last.pt`'den 13 → 25. epoch olarak resume edildi, temiz tamamlandı.

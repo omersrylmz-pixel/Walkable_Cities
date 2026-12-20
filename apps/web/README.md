@@ -18,6 +18,29 @@ Faz 4 kapsamında çalışır durumdadır.
 | Karar eşiklerini panelden düzenleme | ✅ Faz 5 |
 | Sunucu tarafı H3 agregasyonu / Gi* sıcak nokta | ✅ H3 agregasyonu · Gi* ⏳ |
 
+## Tasarım Dili
+
+Panel, nötr bir mühendislik iş istasyonu estetiği kullanır: açık gri tuval, koyu mürekkep kenar
+çubuğu, keskin köşeler ve tek amber vurgu. Turkuaz/sky tonları, gradyanlar ve dekoratif ikon
+kalabalığı kaldırılmıştır.
+
+- **Token'lar (`src/app/globals.css`, `tailwind.config.ts`):** `--radius: 0.25rem` (çoğu yüzey
+  `rounded-[3px]`), `--primary` koyu mürekkep, `--accent` amber; mono yığın Cascadia Mono/Consolas.
+  Yardımcı sınıflar: `.panel-canvas` (düz zemin), `.brand-canvas`/`.brand-grid` (giriş paneli),
+  `.tech-label` (mono büyük harf etiket), `.data-table` (kompakt satır, `.numeric` hücreler), `.kbd`.
+- **Ortak bileşenler (`src/components/ui`):** `Card` ince çerçeve + alt çizgili başlık; `Badge`
+  kare ve sessiz; `Button` 32/36 px yükseklik; ikonsuz `StatCard` (sol 2 px ton şeridi);
+  `PageHeader` 22 px başlık + mono kicker; tablolarda rozet yerine `StatusMark`/`WorkflowMark`
+  (küçük kare işaret + metin).
+- **Kabuk:** 15 rem koyu kenar çubuğu (tek satır menü, sol amber aktif çizgi, `01..06` sıra no,
+  rol ve platform alt bilgisi) + 48 px yapışkan üst çubuk (`SİSTEM /` kırıntısı, arama, `⏎` kısayolu).
+- **Sayfa düzenleri:** Panelde tek çerçevede KPI şeridi + son ihbarlar tablosu; İnceleme
+  kuyruğunda skor barlı yoğun iş listesi; İhbarlarda düz filtre paneli + yoğun tablo; detay
+  sayfalarında yapışkan görsel + sağda tek dosya kartı (`dl`) + zaman çizelgesi/denetim tabloları;
+  Haritada ince GIS araç çubuğu + tam genişlik harita + mekânsal özet şeridi; Ayarlar'da iki
+  kompakt konfigürasyon kartı + denetim tablosu; AI Deneme'de model kayıt defteri, girdi/sonuç
+  konsolu ve rapor kapsamı tablosu. Giriş sayfası koyu ızgara panelli marka alanı + düz formdur.
+
 ## Sayfalar
 
 | Rota | Açıklama | Roller |
@@ -110,7 +133,8 @@ node scripts/mobile-shot.mjs --path / --out mobile.png
 - `diag-upload.mjs` dosyayı `DOM.setFileInputFiles` yerine `DataTransfer` + `File` ile enjekte eder;
   headless Edge'de dosya yolu enjeksiyonu `ERR_BLOB_REFERENCED_FILE_UNAVAILABLE` üretiyor.
 - Geliştirmede sayfa `127.0.0.1` origin'inden açıldığı için `next.config.ts` içinde
-  `allowedDevOrigins: ['127.0.0.1', 'localhost']` tanımlıdır.
+  `allowedDevOrigins: ['127.0.0.1', 'localhost']` tanımlıdır; `devIndicators: false` ile Next.js
+  geliştirme rozeti kenar çubuğu alt bilgisini kapatmaz.
 
 ## Ortam Değişkenleri
 

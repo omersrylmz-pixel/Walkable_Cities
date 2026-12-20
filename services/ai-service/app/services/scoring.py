@@ -249,7 +249,7 @@ def decide(
         return Decision(
             outcome="auto_reject",
             status="auto_rejected",
-            reason="Görselde engel tespit edilmedi",
+            reason="Görselde ihlal oluşturan engel veya yüzey bozulması tespit edilmedi",
         )
 
     # Sınıf-duyarlı konum kanıtı: yüzey bozulmasında kaldırım/yol zemin

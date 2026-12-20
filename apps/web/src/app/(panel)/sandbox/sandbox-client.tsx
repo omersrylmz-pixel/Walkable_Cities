@@ -87,7 +87,11 @@ const REPORT_CATEGORIES = [
   { type: 'Yaya geçidi ihlali', detail: 'Araç + yaya geçidi dedektörü (CDSet-3434)', cls: 'vehicle_on_crosswalk' },
   { type: 'Sabit engel', detail: 'Bank, çöp kutusu, direk', cls: 'street_furniture' },
   { type: 'Geçici engel', detail: 'Bariyer, inşaat malzemesi', cls: 'construction_material' },
-  { type: 'Yüzey bozulması', detail: 'Çatlak, çukur, bozuk kaldırım', cls: 'surface_defect' },
+  {
+    type: 'Yüzey bozulması',
+    detail: 'Çatlak, çukur, kabarmış/çökmüş parke, bozuk kaldırım',
+    cls: 'surface_defect',
+  },
 ];
 
 const PIPELINE_STEPS: Array<[string, string, string]> = [
@@ -496,9 +500,10 @@ export function SandboxClient() {
                 <p className="tech-label">Tespitler</p>
                 {result.detections.length === 0 ? (
                   <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-                    Model bu görselde ihlal oluşturan bir nesne tespit etmedi. Kaldırımdaki araç,
-                    masa-sandalye, bariyer veya yüzey bozulması varsa daha yakın ve net bir kare
-                    deneyin.
+                    Model bu görselde güven eşiğini aşan bir engel veya yüzey bozulması tespit etmedi.
+                    Kaldırımdaki araç, masa-sandalye, bariyer ya da bozuk parke, çatlak veya çukur gibi
+                    bir yüzey sorunu varsa daha yakın, net ve sorunu kadraja alan bir kare deneyin.
+                    Düşük güvenli adaylar otomatik onaya alınmaz.
                   </p>
                 ) : (
                   <div className="mt-1.5 overflow-x-auto rounded-[3px] border border-border">

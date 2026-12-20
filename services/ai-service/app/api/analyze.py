@@ -17,7 +17,7 @@ router = APIRouter(prefix="/v1", tags=["analysis"])
     response_model=AnalyzeResponse,
     summary="Görsel analizi",
     description=(
-        "Yüklenen görselde engel tespiti ve yürünebilir alan segmentasyonu yapar; "
+        "Yüklenen görselde engel ve yüzey bozulması tespiti ile yürünebilir alan segmentasyonu yapar; "
         "overlap oranını, kalibre edilmiş güven skorunu ve karar bandını döndürür. "
         "Aynı görsel + aynı model sürümü deterministik sonuç üretir."
     ),

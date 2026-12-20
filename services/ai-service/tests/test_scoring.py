@@ -188,6 +188,7 @@ def test_decision_rejects_when_nothing_detected() -> None:
 
     assert decision.outcome == "auto_reject"
     assert decision.status == "auto_rejected"
+    assert "yüzey bozulması" in decision.reason
 
 
 def test_high_score_without_walkway_evidence_downgrades_to_manual_review() -> None:

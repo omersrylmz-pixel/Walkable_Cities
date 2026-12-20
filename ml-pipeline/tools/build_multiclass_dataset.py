@@ -7,7 +7,10 @@ Sınıflar:
   2 construction_material -> Traffic_Cone (VOC XML) — inşaat/geçici engel
   3 surface_defect        -> Genova Road Damage (COCO) + Roboflow çukur +
                              keremberke/pothole-segmentation (COCO) +
-                             RDD2022 United_States (VOC XML) — çatlak/çukur
+                             RDD2022 United_States (VOC XML) — çatlak/çukur +
+                             Project Sidewalk doğrulanmış yüzey sorunu kırpmaları
+                             (bozuk parke/kaldırım, merkez kutulu zayıf etiket;
+                             doğrulanmış negatifler arka plan)
 
 Kullanım:
     python tools/build_multiclass_dataset.py --limit-coco 6000
@@ -402,6 +405,14 @@ def prepare_pothole_seg() -> tuple[list, list, list]:
 #: sırtı çatlak, D30 çukur, D40 kaplama yaması/onarımı).
 RDD_USA_CLASSES = {"D00", "D10", "D20", "D30", "D40"}
 
+#: Project Sidewalk yüzey sorunu doğrulayıcı veri seti (insan oyuyla doğrulanmış
+#: kaldırım yüzey sorunu kırpmaları: kabarmış/çökmüş parke, çatlak, eksik taş).
+PS_SURFACE_REPO = "projectsidewalk/sidewalk-validator-ai-dataset-surfaceproblem"
+PS_SURFACE_REVISION = "23f32c0758861db075146e861ddd447bb674fc23"
+#: Etiket noktası kare kırpmanın tam merkezinde; yüzey sorunu bu oranlık
+#: merkez kutunun içinde kabul edilir (kutu-tabanlı dedektör için zayıf etiket).
+PS_SURFACE_CENTER_BOX = 0.5
+
 
 def prepare_rdd_usa() -> tuple[list, list]:
     """RDD2022 United_States (Pascal VOC XML) -> yüzey hasarı kutuları."""
@@ -461,6 +472,49 @@ def prepare_rdd_usa() -> tuple[list, list]:
     return rows[:cut], rows[cut:]
 
 
+def prepare_sidewalk_surface() -> tuple[list, list, list]:
+    """Project Sidewalk yüzey sorunu doğrulanmış kırpmaları -> surface_defect.
+
+    - `correct/`: insan doğrulamasıyla yüzey sorunu onaylanmış, etiket noktası
+      merkezli 640 px kırpmalar -> merkezde kutu (zayıf konum etiketi). Kenardan
+      kırpılmış (kare olmayan) görsellerde etiket noktası merkezde olmadığından
+      yalnızca kare kırpmalar alınır.
+    - `incorrect/`: aynı dağılımdan insan oyuyla yüzey sorunu olmadığı
+      doğrulanmış kırpmalar -> arka plan (boş etiket); modelin temiz parke/
+      kaldırımda yanlış pozitif üretmesini engelleyen zor negatifler.
+    """
+    log("Project Sidewalk yüzey sorunu kırpmaları indiriliyor…")
+    root = RAW / "ps_surface"
+    snapshot_download(
+        PS_SURFACE_REPO,
+        repo_type="dataset",
+        revision=PS_SURFACE_REVISION,
+        local_dir=str(root),
+        allow_patterns=["train/*", "val/*", "test/*"],
+    )
+    from PIL import Image
+
+    half_side = PS_SURFACE_CENTER_BOX / 2
+    splits: dict[str, list] = {"train": [], "val": [], "test": []}
+    for split in splits:
+        for kind in ("correct", "incorrect"):
+            folder = root / split / kind
+            for path in sorted(folder.glob("*.webp")):
+                if kind == "correct":
+                    with Image.open(path) as image:
+                        width, height = image.size
+                    if width != height:
+                        continue
+                    splits[split].append((path, [[0.5, 0.5, PS_SURFACE_CENTER_BOX, PS_SURFACE_CENTER_BOX]]))
+                else:
+                    splits[split].append((path, []))
+        log(
+            f"Project Sidewalk {split}: {len(splits[split])} görsel "
+            f"({sum(1 for _, boxes in splits[split] if boxes)} pozitif kutu)"
+        )
+    return splits["train"], splits["val"], splits["test"]
+
+
 def copy_split(rows, split: str, class_id: int, prefix: str) -> int:
     """Tek sınıflı satırları yazar: rows = (path, [(cx, cy, w, h), ...])."""
     tagged = [
@@ -490,7 +544,7 @@ def copy_split_multi(rows, split: str, prefix: str) -> int:
             f"{class_id} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}"
             for class_id, cx, cy, w, h in boxes
         ]
-        label_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        label_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
         written += 1
     return written
 
@@ -530,6 +584,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--skip-pothole", action="store_true")
     parser.add_argument("--skip-pothole-seg", action="store_true")
     parser.add_argument("--skip-rdd-usa", action="store_true")
+    parser.add_argument("--skip-sidewalk-surface", action="store_true")
     parser.add_argument(
         "--keep-existing",
         action="store_true",
@@ -581,6 +636,13 @@ def main(argv: list[str]) -> int:
         counts["rddus_train"] = copy_split(rdd_train, "train", 3, "rddus")
         counts["rddus_val"] = copy_split(rdd_val, "val", 3, "rddus")
         log(f"RDD2022 USA: {counts['rddus_train']} train / {counts['rddus_val']} val")
+
+    if not args.skip_sidewalk_surface:
+        ps_train, ps_val, ps_test = prepare_sidewalk_surface()
+        counts["ps_train"] = copy_split(ps_train, "train", 3, "ps")
+        counts["ps_val"] = copy_split(ps_val, "val", 3, "ps")
+        counts["ps_test"] = copy_split(ps_test, "test", 3, "ps")
+        log(f"Sidewalk surface (Project Sidewalk): {counts['ps_train']} / {counts['ps_val']} / {counts['ps_test']}")
 
     if not args.skip_cone:
         cone_train, cone_val = prepare_cones()

@@ -1,9 +1,8 @@
 'use client';
 
-import { Loader2, RotateCcw, ScanSearch, ShieldCheck, Upload } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SANDBOX_ACCEPT_ATTR, validateSandboxImage } from '@/lib/sandbox-upload';
 
@@ -91,19 +90,83 @@ const REPORT_CATEGORIES = [
   { type: 'Yüzey bozulması', detail: 'Çatlak, çukur, bozuk kaldırım', cls: 'surface_defect' },
 ];
 
+const PIPELINE_STEPS: Array<[string, string, string]> = [
+  ['01', 'Dedektör', 'Araç, masa-sandalye, inşaat malzemesi ve yüzey bozulmasını kutular.'],
+  ['02', 'Segmenter', 'Kaldırım ve yaya geçidi maskesini üretir; kutu örtüşmesini hesaplar.'],
+  [
+    '03',
+    'Yaya geçidi',
+    'Araç geçitle kaldırımdan çok örtüşürse ihlal “yaya geçidi ihlali”ne yükseltilir.',
+  ],
+  ['04', 'Karar', 'Skor bandı: ≥ 0,85 otomatik kabul · 0,60–0,85 manuel inceleme · < 0,60 otomatik ret.'],
+];
+
 function decisionMeta(outcome: string) {
   switch (outcome) {
     case 'auto_accept':
-      return { label: 'Otomatik kabul', variant: 'success' as const, hint: 'İhbar geçerli sayıldı, belediyeye düştü.' };
+      return {
+        label: 'Otomatik kabul',
+        text: 'text-emerald-700',
+        bar: 'bg-emerald-600',
+        hint: 'İhbar geçerli sayıldı, belediyeye düştü.',
+      };
     case 'manual_review':
-      return { label: 'Manuel inceleme', variant: 'warning' as const, hint: 'İnsan onayı bekliyor (inceleme kuyruğu).' };
+      return {
+        label: 'Manuel inceleme',
+        text: 'text-amber-700',
+        bar: 'bg-amber-500',
+        hint: 'İnsan onayı bekliyor (inceleme kuyruğu).',
+      };
     default:
-      return { label: 'Otomatik ret', variant: 'danger' as const, hint: 'İhlal kanıtı yeterli bulunmadı.' };
+      return {
+        label: 'Otomatik ret',
+        text: 'text-red-700',
+        bar: 'bg-red-600',
+        hint: 'İhlal kanıtı yeterli bulunmadı.',
+      };
   }
 }
 
 function percent(value: number): string {
   return `%${Math.round(value * 100)}`;
+}
+
+function ModelRow({
+  code,
+  name,
+  description,
+  metrics,
+}: {
+  code: string;
+  name: string;
+  description: string;
+  metrics: Array<{ label: string; value: string }>;
+}) {
+  return (
+    <div className="grid gap-x-6 gap-y-2.5 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+            {code}
+          </span>
+          <span className="text-[13px] font-semibold">{name}</span>
+        </div>
+        <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{description}</p>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 self-center sm:grid-cols-3">
+        {metrics.map((item) => (
+          <div key={item.label} className="min-w-0">
+            <dt className="font-mono text-[9px] uppercase leading-tight tracking-[0.06em] text-muted-foreground">
+              {item.label}
+            </dt>
+            <dd className="mt-0.5 font-mono text-[15px] font-semibold leading-none tabular-nums">
+              {item.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 export function SandboxClient() {
@@ -199,93 +262,66 @@ export function SandboxClient() {
   const decision = result ? decisionMeta(result.decision.outcome) : null;
 
   return (
-    <div className="space-y-6">
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b border-border/60 bg-muted/40">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-accent">
-                <ShieldCheck aria-hidden="true" className="h-5 w-5" />
-              </span>
-              <div>
-                <CardTitle>Eğitilmiş model — YOLO11s (4 sınıf)</CardTitle>
-                <CardDescription>
-                  Kaggle illegal-parking, COCO mobilya, Genova yol hasarı, çukur (pothole-seg) ve RDD2022 yol hasarı veri setleriyle eğitildi; v3 ince ayarında yüzey bozulması mAP50-95 0,183 → 0,336.
-                </CardDescription>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={models?.ready ? 'success' : modelsError ? 'danger' : 'outline'}>
-                {models ? `backend: ${models.backend}` : modelsError ? 'AI servisi kapalı' : 'kontrol ediliyor…'}
-              </Badge>
-              {models?.models.map((model) => (
-                <Badge key={model.role} variant={model.loaded ? 'info' : 'danger'}>
-                  {model.role}: {model.loaded ? model.version : 'yüklenmedi'}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="pt-5">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {TRAINING.map((item) => (
-              <div key={item.label} className="rounded-xl border border-border/70 bg-background px-3 py-2.5">
-                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  {item.label}
-                </dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Metrikler, eğitilen modelin doğrulama (validation) kümesindeki gerçek ölçümleridir.
-            Görselin altındaki sonuç, bu modelin <strong>canlı</strong> çıktısıdır.
-          </p>
-        </CardContent>
-      </Card>
-
+    <div className="space-y-4">
       <Card>
-        <CardHeader className="border-b border-border/60 bg-muted/40">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-accent">
-              <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <CardTitle>Model kayıt defteri</CardTitle>
+            <CardDescription>
+              Doğrulama kümelerindeki gerçek ölçümler; sonuç paneli bu modellerin canlı çıktısıdır.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.06em]">
+            <span
+              className={
+                models?.ready
+                  ? 'text-emerald-700'
+                  : modelsError
+                    ? 'text-destructive'
+                    : 'text-muted-foreground'
+              }
+            >
+              {models
+                ? `backend ${models.backend} · hazır`
+                : modelsError
+                  ? 'AI servisi kapalı'
+                  : 'bağlantı kontrol ediliyor…'}
             </span>
-            <div>
-              <CardTitle>Yaya geçidi dedektörü — YOLO11n (CDSet-3434)</CardTitle>
-              <CardDescription>
-                Yaya geçidini ayrı bir modelle bulur; aracın geçitle kaldırımdan daha çok örtüşmesi durumunda ihlali
-                &quot;yaya geçidi ihlali&quot; olarak yükseltir. Dosya yoksa bu adım sessizce atlanır.
-              </CardDescription>
-            </div>
+            {models?.models.map((model) => (
+              <span
+                key={model.role}
+                className={model.loaded ? 'text-muted-foreground' : 'text-destructive'}
+              >
+                {model.role} {model.loaded ? model.version : 'yüklenmedi'}
+              </span>
+            ))}
           </div>
         </CardHeader>
-        <CardContent className="pt-5">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {CROSSWALK_TRAINING.map((item) => (
-              <div key={item.label} className="rounded-xl border border-border/70 bg-background px-3 py-2.5">
-                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  {item.label}
-                </dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Doğrulama: 308 görsel / 283 kutu. İkili saha testi (binary_testset_1770: 354 geçitli, 1.416 geçitsiz görsel)
-            eşik 0,35 ile ölçüldü; yanlış alarm hedefi %1&apos;in altındadır.
-          </p>
-        </CardContent>
+        <div className="divide-y divide-border">
+          <ModelRow
+            code="DED-01"
+            name="YOLO11s · 4 sınıflı dedektör"
+            description="Kaggle illegal-parking, COCO mobilya, Genova yol hasarı, çukur (pothole-seg) ve RDD2022 veri setleri. v3 ince ayarı: yüzey bozulması mAP50-95 0,183 → 0,336."
+            metrics={TRAINING}
+          />
+          <ModelRow
+            code="DED-02"
+            name="YOLO11n · yaya geçidi dedektörü"
+            description="CDSet-3434. Araç geçitle kaldırımdan çok örtüşürse ihlali “yaya geçidi ihlali”ne yükseltir; dosya yoksa adım atlanır. Doğrulama 308 görsel / 283 kutu; binary saha testi (354 geçitli / 1.416 geçitsiz) eşik 0,35, yanlış alarm hedefi %1 altı."
+            metrics={CROSSWALK_TRAINING}
+          />
+        </div>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader>
-            <CardTitle>Fotoğraf yükle</CardTitle>
-            <CardDescription>
-              Kaldırımda park etmiş araç veya kaldırımı kapatan bir engelin fotoğrafını seç.
-            </CardDescription>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle>Girdi</CardTitle>
+            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+              JPEG · PNG · WEBP · ≤ 12 MB
+            </span>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-3">
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
@@ -299,24 +335,24 @@ export function SandboxClient() {
                 setDragging(false);
                 onFiles(event.dataTransfer.files);
               }}
-              className={`flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
+              className={`flex w-full flex-col items-center justify-center gap-1.5 rounded-[3px] border border-dashed px-4 py-8 text-center transition-colors ${
                 dragging
                   ? 'border-accent bg-accent/10'
-                  : 'border-border bg-muted/30 hover:border-accent/70 hover:bg-accent/5'
+                  : 'border-foreground/25 bg-muted/30 hover:border-foreground/50 hover:bg-muted/50'
               }`}
             >
               {loading ? (
-                <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-muted-foreground" />
+                <span className="inline-flex items-center gap-2 text-[13px] font-medium">
+                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                  Model analiz ediyor…
+                </span>
               ) : (
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-background shadow-card">
-                  <Upload aria-hidden="true" className="h-5 w-5" />
+                <span className="text-[13px] font-medium">
+                  Fotoğrafı buraya bırakın veya seçin
                 </span>
               )}
-              <span className="text-sm font-medium">
-                {loading ? 'Model analiz ediyor…' : 'Fotoğrafı buraya bırak veya tıkla'}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                JPEG · PNG · WebP · en fazla 12 MB · görsel sunucuda saklanmaz
+              <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                Görsel sunucuda saklanmaz
               </span>
             </button>
             <input
@@ -331,197 +367,252 @@ export function SandboxClient() {
             />
 
             {error ? (
-              <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+              <p
+                className="rounded-[3px] border border-destructive/30 border-l-[3px] border-l-destructive bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+                role="alert"
+              >
                 {error}
               </p>
             ) : null}
 
             {preview ? (
-              <div className="relative overflow-hidden rounded-2xl border border-border bg-ink/5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={preview} alt="Yüklenen fotoğraf" className="block h-auto w-full" />
-                {result?.detections.map((detection, index) => {
-                  const left = (detection.box.x / result.image.width) * 100;
-                  const top = (detection.box.y / result.image.height) * 100;
-                  const width = (detection.box.width / result.image.width) * 100;
-                  const height = (detection.box.height / result.image.height) * 100;
-                  return (
-                    <div
-                      key={`${detection.label}-${index}`}
-                      className="absolute rounded-md border-2 border-accent shadow-[0_0_0_2px_rgba(11,18,32,0.35)]"
-                      style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
+              <figure className="overflow-hidden rounded-[3px] border border-border bg-[#0f141d]">
+                <div className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={preview} alt="Yüklenen fotoğraf" className="block h-auto w-full" />
+                  {result?.detections.map((detection, index) => {
+                    const left = (detection.box.x / result.image.width) * 100;
+                    const top = (detection.box.y / result.image.height) * 100;
+                    const width = (detection.box.width / result.image.width) * 100;
+                    const height = (detection.box.height / result.image.height) * 100;
+                    return (
+                      <div
+                        key={`${detection.label}-${index}`}
+                        className="absolute border-2 border-accent"
+                        style={{
+                          left: `${left}%`,
+                          top: `${top}%`,
+                          width: `${width}%`,
+                          height: `${height}%`,
+                        }}
+                      >
+                        <span className="absolute -top-6 left-0 whitespace-nowrap rounded-[2px] bg-ink px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                          {CLASS_LABELS[detection.label] ?? detection.label}{' '}
+                          {percent(detection.confidence)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {fileName ? (
+                  <figcaption className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2">
+                    <p className="truncate font-mono text-[10px] uppercase tracking-[0.06em] text-white/60">
+                      Dosya {fileName}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={clearAnalysis}
+                      disabled={loading}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-white/15 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.06em] text-white/70 transition-colors hover:border-white/40 hover:text-white disabled:opacity-50"
                     >
-                      <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-accent">
-                        {CLASS_LABELS[detection.label] ?? detection.label} {percent(detection.confidence)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            {fileName ? (
-              <div className="flex items-center justify-between gap-3">
-                <p className="truncate text-xs text-muted-foreground">Dosya: {fileName}</p>
-                <button
-                  type="button"
-                  onClick={clearAnalysis}
-                  disabled={loading}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-accent/70 hover:text-foreground disabled:opacity-50"
-                >
-                  <RotateCcw aria-hidden="true" className="h-3 w-3" />
-                  Temizle
-                </button>
-              </div>
+                      <RotateCcw aria-hidden="true" className="h-3 w-3" />
+                      Temizle
+                    </button>
+                  </figcaption>
+                ) : null}
+              </figure>
             ) : null}
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
-          {decision && result ? (
-            <Card>
-              <CardHeader className="border-b border-border/60">
-                <div className="flex items-center justify-between gap-3">
-                  <CardTitle>Sonuç</CardTitle>
-                  <Badge variant={decision.variant}>{decision.label}</Badge>
-                </div>
-                <CardDescription>{decision.hint}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 pt-5">
-                <div>
-                  <div className="flex items-end justify-between">
-                    <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      İhlal skoru
-                    </span>
-                    <span className="text-2xl font-bold tabular-nums">
-                      {result.score.calibrated.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={`h-full rounded-full ${
-                        decision.variant === 'success'
-                          ? 'bg-emerald-500'
-                          : decision.variant === 'warning'
-                            ? 'bg-amber-500'
-                            : 'bg-red-500'
-                      }`}
-                      style={{ width: `${Math.min(100, result.score.calibrated * 100)}%` }}
-                    />
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Eşikler: {percent(0.85)} otomatik kabul · {percent(0.6)} manuel inceleme
-                  </p>
-                </div>
-
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="rounded-xl border border-border/70 px-3 py-2">
-                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Tespit</dt>
-                    <dd className="font-semibold tabular-nums">{result.metrics.detectionCount}</dd>
-                  </div>
-                  <div className="rounded-xl border border-border/70 px-3 py-2">
-                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">En yüksek güven</dt>
-                    <dd className="font-semibold tabular-nums">{percent(result.metrics.topConfidence)}</dd>
-                  </div>
-                  <div className="rounded-xl border border-border/70 px-3 py-2">
-                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Kaldırım örtüşmesi</dt>
-                    <dd className="font-semibold tabular-nums">{percent(result.metrics.overlapRatio)}</dd>
-                  </div>
-                  <div className="rounded-xl border border-border/70 px-3 py-2">
-                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Yürünebilir alan</dt>
-                    <dd className="font-semibold tabular-nums">{percent(result.segmentation.walkableAreaRatio)}</dd>
-                  </div>
-                </dl>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Tespitler</p>
-                  {result.detections.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Model bu görselde ihlal oluşturan bir nesne tespit etmedi. Kaldırımdaki araç,
-                      masa-sandalye, bariyer veya yüzey bozulması varsa daha yakın ve net bir kare
-                      dene.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {result.detections.map((detection, index) => (
-                        <li
-                          key={`${detection.label}-${index}`}
-                          className="rounded-lg border border-border/70 px-3 py-2 text-sm"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium">
-                              {CLASS_LABELS[detection.label] ?? detection.label}
-                            </span>
-                            <Badge variant="outline">
-                              {VIOLATION_LABELS[detection.violationType] ?? detection.violationType}
-                            </Badge>
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                            <span className="tabular-nums">güven {percent(detection.confidence)}</span>
-                            <span className="tabular-nums">kaldırım {percent(detection.overlapRatio)}</span>
-                            {(detection.crosswalkOverlapRatio ?? 0) > 0 ? (
-                              <span className="tabular-nums">
-                                yaya geçidi {percent(detection.crosswalkOverlapRatio ?? 0)}
-                              </span>
-                            ) : null}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  <ScanSearch aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />
-                  {result.modelVersion} · {result.latency.totalMs.toFixed(0)} ms
-                </p>
-                <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                  Karar gerekçesi: {result.decision.reason}
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>Nasıl çalışır?</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm leading-relaxed text-muted-foreground">
-                <p>1. Dedektör araç, masa-sandalye, bariyer ve yüzey bozulmalarını kutular.</p>
-                <p>2. Segmenter kaldırım/yaya geçidi maskesini üretir; kutunun hangi alanla örtüştüğü hesaplanır.</p>
-                <p>3. Araç yaya geçidiyle örtüşüyorsa ihlal “yaya geçidi ihlali”ne yükseltilir.</p>
-                <p>4. Skor eşikleri karar bandını belirler: ≥ 0,85 otomatik kabul, ≥ 0,60 manuel inceleme.</p>
-                <p className="pt-1 text-xs">
-                  Bu sayfa yalnızca model testi içindir; yüklenen görseller kaydedilmez ve ihbar
-                  oluşturmaz.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
+        {decision && result ? (
           <Card>
-            <CardHeader>
-              <CardTitle>Rapor kapsamı</CardTitle>
-              <CardDescription>
-                Raporda tanımlanan ihlal türleri ve bu modeldeki karşılıkları.
-              </CardDescription>
+            <CardHeader className="flex-row items-start justify-between gap-3">
+              <div className="min-w-0">
+                <CardTitle>Sonuç okuması</CardTitle>
+                <CardDescription>{decision.hint}</CardDescription>
+              </div>
+              <span
+                className={`shrink-0 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${decision.text}`}
+              >
+                {decision.label}
+              </span>
             </CardHeader>
-            <CardContent className="space-y-2">
-              {REPORT_CATEGORIES.map((item) => (
-                <div
-                  key={item.type}
-                  className="rounded-xl border border-border/70 px-3 py-2 text-sm"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium">{item.type}</span>
-                    <Badge variant="success">destekli</Badge>
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{item.detail}</p>
-                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground/80">{item.cls}</p>
+            <CardContent className="space-y-3.5">
+              <div>
+                <div className="flex items-end justify-between gap-3">
+                  <span className="tech-label pb-0.5">İhlal skoru</span>
+                  <span className="font-mono text-[28px] font-semibold leading-none tabular-nums">
+                    {result.score.calibrated.toFixed(2)}
+                  </span>
                 </div>
-              ))}
+                <div className="mt-2 h-1.5 overflow-hidden bg-muted" aria-hidden="true">
+                  <div
+                    className={`h-full ${decision.bar}`}
+                    style={{ width: `${Math.min(100, result.score.calibrated * 100)}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  Eşikler: {percent(0.85)} otomatik kabul · {percent(0.6)} manuel inceleme
+                </p>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[3px] border border-border bg-border sm:grid-cols-4">
+                <div className="bg-card px-3 py-2">
+                  <dt className="font-mono text-[9px] uppercase leading-tight tracking-[0.06em] text-muted-foreground">
+                    Tespit
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-[15px] font-semibold tabular-nums">
+                    {result.metrics.detectionCount}
+                  </dd>
+                </div>
+                <div className="bg-card px-3 py-2">
+                  <dt className="font-mono text-[9px] uppercase leading-tight tracking-[0.06em] text-muted-foreground">
+                    En yüksek güven
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-[15px] font-semibold tabular-nums">
+                    {percent(result.metrics.topConfidence)}
+                  </dd>
+                </div>
+                <div className="bg-card px-3 py-2">
+                  <dt className="font-mono text-[9px] uppercase leading-tight tracking-[0.06em] text-muted-foreground">
+                    Kaldırım örtüşmesi
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-[15px] font-semibold tabular-nums">
+                    {percent(result.metrics.overlapRatio)}
+                  </dd>
+                </div>
+                <div className="bg-card px-3 py-2">
+                  <dt className="font-mono text-[9px] uppercase leading-tight tracking-[0.06em] text-muted-foreground">
+                    Yürünebilir alan
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-[15px] font-semibold tabular-nums">
+                    {percent(result.segmentation.walkableAreaRatio)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div>
+                <p className="tech-label">Tespitler</p>
+                {result.detections.length === 0 ? (
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
+                    Model bu görselde ihlal oluşturan bir nesne tespit etmedi. Kaldırımdaki araç,
+                    masa-sandalye, bariyer veya yüzey bozulması varsa daha yakın ve net bir kare
+                    deneyin.
+                  </p>
+                ) : (
+                  <div className="mt-1.5 overflow-x-auto rounded-[3px] border border-border">
+                    <table className="data-table">
+                      <caption className="sr-only">Model tespitleri</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Sınıf</th>
+                          <th scope="col">İhlal türü</th>
+                          <th scope="col" className="numeric">
+                            Güven
+                          </th>
+                          <th scope="col" className="numeric">
+                            Kaldırım
+                          </th>
+                          <th scope="col" className="numeric">
+                            Geçit
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {result.detections.map((detection, index) => (
+                          <tr key={`${detection.label}-${index}`}>
+                            <td className="font-medium">
+                              {CLASS_LABELS[detection.label] ?? detection.label}
+                            </td>
+                            <td className="text-[12px] text-muted-foreground">
+                              {VIOLATION_LABELS[detection.violationType] ?? detection.violationType}
+                            </td>
+                            <td className="numeric">{percent(detection.confidence)}</td>
+                            <td className="numeric">{percent(detection.overlapRatio)}</td>
+                            <td className="numeric">
+                              {(detection.crosswalkOverlapRatio ?? 0) > 0
+                                ? percent(detection.crosswalkOverlapRatio ?? 0)
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[3px] border border-border border-l-[2px] border-l-foreground/40 bg-muted/40 px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
+                  Karar gerekçesi
+                </p>
+                <p className="mt-0.5 text-[12px] leading-relaxed">{result.decision.reason}</p>
+              </div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                {result.modelVersion} · {result.backend} · {result.latency.totalMs.toFixed(0)} ms
+              </p>
             </CardContent>
           </Card>
-        </div>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle>Akış</CardTitle>
+              <CardDescription>Fotoğraf yüklenince burada canlı okuma görünür.</CardDescription>
+            </CardHeader>
+            <ol className="divide-y divide-border text-[12px] leading-relaxed">
+              {PIPELINE_STEPS.map(([step, title, text]) => (
+                <li key={step} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-4 py-2.5">
+                  <span className="font-mono text-[10px] leading-5 text-muted-foreground">
+                    {step}
+                  </span>
+                  <span>
+                    <span className="font-medium text-foreground">{title} — </span>
+                    <span className="text-muted-foreground">{text}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+              Model testi ekranıdır; yüklenen görseller kaydedilmez ve ihbar oluşturmaz.
+            </p>
+          </Card>
+        )}
       </div>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <CardTitle>Rapor kapsamı</CardTitle>
+          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+            5 / 5 destekli
+          </span>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <caption className="sr-only">
+                Rapor ihlal türleri ve model sınıfı karşılıkları
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">İhlal türü</th>
+                  <th scope="col">Kapsam</th>
+                  <th scope="col">Model sınıfı</th>
+                </tr>
+              </thead>
+              <tbody>
+                {REPORT_CATEGORIES.map((item) => (
+                  <tr key={item.type}>
+                    <td className="whitespace-nowrap font-medium">{item.type}</td>
+                    <td className="text-muted-foreground">{item.detail}</td>
+                    <td className="font-mono text-[11px] text-muted-foreground">{item.cls}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

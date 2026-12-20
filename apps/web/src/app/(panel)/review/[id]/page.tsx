@@ -1,6 +1,7 @@
-import { ArrowLeft, ExternalLink, ImageOff, ShieldAlert } from 'lucide-react';
+import { ImageOff } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 
 import { CitizenTimeline } from '@/components/reports/citizen-timeline';
 import { ReportImage } from '@/components/reports/report-image';
@@ -8,9 +9,8 @@ import { StatusBadge } from '@/components/reports/status-badge';
 import { WorkflowBadge } from '@/components/reports/workflow-badge';
 import { WorkflowForm } from '@/components/reports/workflow-form';
 import { ApiErrorPanel } from '@/components/ui/api-error-panel';
-import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { ApiError, getAudit, getMeta, getReport, listReportEvents } from '@/lib/api-client';
 import { DEV_USERS } from '@/lib/auth/dev-users';
@@ -26,6 +26,7 @@ import {
   formatScore,
 } from '@/lib/format';
 import type { AuditEntry } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 import { DecisionForm } from './decision-form';
 
@@ -86,6 +87,17 @@ function aiSummary(report: {
   return { source, detections, reasons };
 }
 
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 px-4 py-2">
+      <dt className="font-mono text-[10px] uppercase leading-5 tracking-[0.1em] text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="min-w-0 text-[13px] leading-5">{children}</dd>
+    </div>
+  );
+}
+
 export default async function ReviewDetailPage({
   params,
   searchParams,
@@ -128,201 +140,196 @@ export default async function ReviewDetailPage({
   const image = view === 'original' ? originalImage : anonymizedImage;
   const imageKind = view === 'original' ? 'original' : 'anonymized';
   const ai = aiSummary(report);
+  const osmHref = `https://www.openstreetmap.org/?mlat=${report.location.latitude}&mlon=${report.location.longitude}#map=18/${report.location.latitude}/${report.location.longitude}`;
 
   return (
     <>
       <PageHeader
         eyebrow="Karar ekranı"
         title="İhbar incelemesi"
-        description={`${VIOLATION_LABELS[report.violationType]} · ${formatDateTime(report.capturedAt)}`}
+        description={`${report.trackingCode} · ${VIOLATION_LABELS[report.violationType]} · ${formatDateTime(report.capturedAt)}`}
         actions={
           <Link href="/review" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Kuyruğa dön
+            ← Kuyruğa dön
           </Link>
         }
       />
 
       {success ? (
-        <div role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-card">
+        <div
+          role="status"
+          className="mb-4 rounded-[3px] border border-emerald-300 border-l-[3px] border-l-emerald-600 bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-950"
+        >
           İşlem kaydedildi. Vatandaş takip kodunda güncel durumu görür.
         </div>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader className="flex-row items-start justify-between gap-3">
-            <div className="space-y-1">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <Card className="overflow-hidden xl:sticky xl:top-[4rem] xl:self-start">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
               <CardTitle>Görsel</CardTitle>
-              <CardDescription>
-                {view === 'original'
-                  ? 'Orijinal görsel (yalnızca yetkili roller görür)'
-                  : 'Anonimleştirilmiş görsel (varsayılan)'}
-              </CardDescription>
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+                {view === 'original' ? 'Orijinal · KVKK kısıtlı' : 'Anonimleştirilmiş'}
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center overflow-hidden rounded-[3px] border border-border">
               <Link
                 href={`/review/${report.id}`}
-                className={buttonVariants({ variant: view === 'anonymized' ? 'secondary' : 'outline', size: 'sm' })}
                 aria-current={view === 'anonymized' ? 'true' : undefined}
+                className={cn(
+                  'inline-flex h-7 items-center px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors',
+                  view === 'anonymized'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-card text-muted-foreground hover:bg-muted',
+                )}
               >
                 Anonim
               </Link>
               {privileged && originalImage ? (
                 <Link
                   href={`/review/${report.id}?view=original`}
-                  className={buttonVariants({ variant: view === 'original' ? 'secondary' : 'outline', size: 'sm' })}
                   aria-current={view === 'original' ? 'true' : undefined}
+                  className={cn(
+                    'inline-flex h-7 items-center border-l border-border px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors',
+                    view === 'original'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-card text-muted-foreground hover:bg-muted',
+                  )}
                 >
                   Orijinal
                 </Link>
               ) : null}
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2.5 p-3">
             {image ? (
-              <figure className="space-y-3">
+              <figure className="space-y-2">
                 <ReportImage
                   src={`/api/reports/${report.id}/images/${imageKind}`}
                   alt={`İhbar görseli (${view === 'original' ? 'orijinal' : 'anonimleştirilmiş'})`}
                 />
-                <figcaption className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant={view === 'original' ? 'danger' : 'success'}>
-                    {view === 'original' ? 'Orijinal · KVKK kısıtlı' : 'Anonimleştirilmiş'}
-                  </Badge>
-                  {image.blurApplied ? <Badge variant="outline">Bulanıklaştırma uygulandı</Badge> : null}
+                <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
                   <span>
-                    {image.width && image.height ? `${image.width}×${image.height} · ` : ''}
-                    {image.byteSize ? `${Math.round(image.byteSize / 1024)} KB` : ''}
+                    {image.width && image.height ? `${image.width}×${image.height}` : 'boyut yok'}
+                  </span>
+                  {image.byteSize ? <span>{Math.round(image.byteSize / 1024)} KB</span> : null}
+                  {image.blurApplied ? <span>Bulanıklaştırma uygulandı</span> : null}
+                  <span className="text-foreground">
+                    H3 {report.h3.cell ?? 'yok'} · res {report.h3.resolution}
                   </span>
                 </figcaption>
               </figure>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border bg-muted/40 px-6 py-16 text-center">
-                <ImageOff aria-hidden="true" className="h-8 w-8 text-muted-foreground" />
-                <p className="text-sm font-medium">Görsel bulunamadı</p>
-                <p className="text-xs text-muted-foreground">
+              <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 rounded-[3px] border border-dashed border-border bg-muted/40 px-6 text-center">
+                <ImageOff aria-hidden="true" className="mb-1 h-6 w-6 text-muted-foreground" />
+                <p className="text-[13px] font-medium">Görsel bulunamadı</p>
+                <p className="max-w-sm text-[12px] leading-relaxed text-muted-foreground">
                   Bu kayıt için {view === 'original' ? 'orijinal' : 'anonimleştirilmiş'} görsel
-                  saklanmıyor olabilir veya saklama süresi dolmuş olabilir.
+                  saklanmıyor veya saklama süresi dolmuş olabilir.
                 </p>
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-              <span>H3: <code className="rounded bg-muted px-1.5 py-0.5">{report.h3.cell ?? 'yok'}</code> (çözünürlük {report.h3.resolution})</span>
-              <span>·</span>
-              <span>
-                Konum: {report.location.latitude.toFixed(5)}, {report.location.longitude.toFixed(5)}
-                {report.location.accuracyM ? ` (±${Math.round(report.location.accuracyM)} m)` : ''}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-1 pt-2.5">
+              <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                KONUM {report.location.latitude.toFixed(5)}, {report.location.longitude.toFixed(5)}
+                {report.location.accuracyM ? ` ±${Math.round(report.location.accuracyM)}m` : ''}
               </span>
               <a
-                href={`https://www.openstreetmap.org/?mlat=${report.location.latitude}&mlon=${report.location.longitude}#map=18/${report.location.latitude}/${report.location.longitude}`}
+                href={osmHref}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                className="text-[12px] font-medium underline decoration-border underline-offset-4 hover:decoration-foreground"
               >
-                Haritada aç <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                Haritada aç ↗
               </a>
             </div>
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="flex-row items-center justify-between gap-2">
+              <CardTitle>Ön değerlendirme</CardTitle>
+              <span className="font-mono text-[11px] font-semibold">{report.trackingCode}</span>
+            </CardHeader>
+            <dl className="divide-y divide-border/70">
+              <Fact label="Operasyon">
+                <WorkflowBadge status={report.workflowStatus} />
+              </Fact>
+              <Fact label="AI durumu">
+                <StatusBadge status={report.status} />
+              </Fact>
+              <Fact label="Karar">
+                {report.decision ? DECISION_LABELS[report.decision] : '—'}
+              </Fact>
+              <Fact label="Güven skoru">
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatScore(report.confidenceScore)}
+                </span>{' '}
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  · {formatPercent(report.confidenceScore)}
+                </span>
+              </Fact>
+              <Fact label="Şiddet">
+                <span className="font-mono tabular-nums">{report.severity ?? '—'}</span>
+              </Fact>
+              <Fact label="Eşikler">
+                <span className="font-mono text-[12px] tabular-nums">
+                  {meta.thresholds.manualReview.toFixed(2)} – {meta.thresholds.autoAccept.toFixed(2)}
+                </span>
+              </Fact>
+              <Fact label="Kuyruk yaşı">
+                <span className="font-mono text-[12px] tabular-nums">
+                  {formatAge(report.capturedAt)}
+                </span>
+              </Fact>
+              <Fact label="Skor kaynağı">
+                <span className="font-mono text-[12px] font-medium">{report.modelVersion ?? '—'}</span>
+                <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
+                  {ai.source}
+                </span>
+              </Fact>
+              <Fact label="Tespitler">{ai.detections}</Fact>
+              <Fact label="Gerekçeler">{ai.reasons}</Fact>
+              <Fact label="Açıklama">
+                <span className="block whitespace-pre-line">{report.description ?? '—'}</span>
+              </Fact>
+              {report.duplicateOf ? (
+                <Fact label="Olası tekrar">
+                  <Link
+                    href={`/review/${report.duplicateOf}`}
+                    className="font-mono text-[11px] underline underline-offset-4"
+                  >
+                    {report.duplicateOf}
+                  </Link>
+                  <span className="ml-2 font-mono text-[11px] text-muted-foreground">
+                    benzerlik {formatScore(report.duplicateScore)}
+                  </span>
+                </Fact>
+              ) : null}
+              <Fact label="Kayıt">
+                <span className="block font-mono text-[11px] leading-relaxed text-muted-foreground">
+                  Alındı {formatDateTime(report.receivedAt)} · Saklama bitişi{' '}
+                  {formatDateTime(report.retentionExpiresAt)}
+                </span>
+              </Fact>
+            </dl>
+          </Card>
+
           <Card>
             <CardHeader>
-              <CardTitle>Ön değerlendirme</CardTitle>
-              <CardDescription>Yapay zekâ ve kural tabanlı sonuçlar</CardDescription>
+              <CardTitle>Karar</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5">
-                <span className="text-xs text-muted-foreground">Vatandaş takip kodu</span>
-                <code className="rounded-lg border border-border/70 bg-background px-2 py-0.5 font-mono text-sm font-semibold tracking-wide">
-                  {report.trackingCode}
-                </code>
-                <WorkflowBadge status={report.workflowStatus} />
-              </div>
-              <dl className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <dt className="text-muted-foreground">AI durumu</dt>
-                  <dd className="mt-1">
-                    <StatusBadge status={report.status} />
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Sorumlu birim</dt>
-                  <dd className="mt-1 font-medium">{report.assignedUnit ?? 'Atanmadı'}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Karar</dt>
-                  <dd className="mt-1 font-medium">
-                    {report.decision ? DECISION_LABELS[report.decision] : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Güven skoru</dt>
-                  <dd className="mt-1 font-semibold tabular-nums">
-                    {formatScore(report.confidenceScore)} · {formatPercent(report.confidenceScore)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Şiddet</dt>
-                  <dd className="mt-1 font-semibold tabular-nums">{report.severity ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Eşikler</dt>
-                  <dd className="mt-1 tabular-nums">
-                    {meta.thresholds.manualReview.toFixed(2)} – {meta.thresholds.autoAccept.toFixed(2)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Kuyruk yaşı</dt>
-                  <dd className="mt-1">{formatAge(report.capturedAt)}</dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Skor kaynağı</dt>
-                  <dd className="mt-1">
-                    <span className="font-medium">{report.modelVersion ?? '—'}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{ai.source}</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Tespitler</dt>
-                  <dd className="mt-1 text-muted-foreground">{ai.detections}</dd>
-                </div>
-                <div className="col-span-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5">
-                  <dt className="text-xs font-medium text-muted-foreground">Gerekçeler</dt>
-                  <dd className="mt-1 text-[13px] leading-relaxed">{ai.reasons}</dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-muted-foreground">Açıklama</dt>
-                  <dd className="mt-1">{report.description ?? '—'}</dd>
-                </div>
-                {report.duplicateOf ? (
-                  <div className="col-span-2">
-                    <dt className="text-muted-foreground">Olası tekrar</dt>
-                    <dd className="mt-1">
-                      <Link href={`/review/${report.duplicateOf}`} className="text-primary underline-offset-4 hover:underline">
-                        {report.duplicateOf}
-                      </Link>{' '}
-                      (benzerlik {formatScore(report.duplicateScore)})
-                    </dd>
-                  </div>
-                ) : null}
-                <div className="col-span-2 rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-                  Alındı: {formatDateTime(report.receivedAt)} · Saklama bitişi:{' '}
-                  {formatDateTime(report.retentionExpiresAt)}
-                </div>
-              </dl>
+              <DecisionForm reportId={report.id} currentDecision={report.decision} />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle>Operasyon aksiyonu</CardTitle>
-              <CardDescription>
-                Ekibe atayın, çalışmayı başlatın veya çözüldü işaretleyin. Vatandaş takip
-                kodunda anında görür.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <WorkflowForm
@@ -333,91 +340,82 @@ export default async function ReviewDetailPage({
               />
             </CardContent>
           </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Karar</CardTitle>
-              <CardDescription>
-                Karar, gerekçesi ve kullanıcı bilgisi değiştirilemez denetim kaydına yazılır.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <DecisionForm reportId={report.id} currentDecision={report.decision} />
-            </CardContent>
-          </Card>
         </div>
       </div>
 
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Vatandaş zaman çizelgesi</CardTitle>
-          <CardDescription>
-            {events.length} olay · yeşil işaretliler vatandaşa görünür, iç notlar yalnızca personel içindir.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CitizenTimeline events={events} />
-        </CardContent>
-      </Card>
+      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <CardTitle>Vatandaş zaman çizelgesi</CardTitle>
+            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+              {events.length} OLAY
+            </span>
+          </CardHeader>
+          <CardContent>
+            <CitizenTimeline events={events} />
+          </CardContent>
+        </Card>
 
-      <Card className="mt-6">
-        <CardHeader className="flex-row items-start justify-between gap-3">
-          <div className="space-y-1">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <CardTitle>Denetim kaydı</CardTitle>
-            <CardDescription>
-              {audit.total} kayıt · yalnızca ekleme yapılabilir
-            </CardDescription>
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
-            Değiştirilemez
-          </span>
-        </CardHeader>
-        <CardContent>
-          {audit.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Kayıt yok.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="data-table">
-                <caption className="sr-only">İhbar denetim kayıtları</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Zaman</th>
-                    <th scope="col">Eylem</th>
-                    <th scope="col">Durum değişimi</th>
-                    <th scope="col" className="hidden md:table-cell">Aktör</th>
-                    <th scope="col" className="hidden lg:table-cell">Ayrıntı</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {audit.items.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="whitespace-nowrap text-muted-foreground">
-                        {formatDateTime(entry.createdAt)}
-                      </td>
-                      <td className="font-medium">{actionLabel(entry.action)}</td>
-                      <td>
-                        {entry.fromStatus || entry.toStatus ? (
-                          <span className="text-xs">
-                            {entry.fromStatus ? STATUS_LABELS[entry.fromStatus] : '—'} →{' '}
-                            {entry.toStatus ? STATUS_LABELS[entry.toStatus] : '—'}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="hidden md:table-cell">{actorLabel(entry.actorId)}</td>
-                      <td className="hidden max-w-md truncate lg:table-cell" title={payloadSummary(entry)}>
-                        {payloadSummary(entry)}
-                      </td>
+            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+              Değiştirilemez · {audit.total} kayıt
+            </span>
+          </CardHeader>
+          <CardContent className="p-0">
+            {audit.items.length === 0 ? (
+              <p className="p-4 text-[13px] text-muted-foreground">Kayıt yok.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="data-table">
+                  <caption className="sr-only">İhbar denetim kayıtları</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Zaman</th>
+                      <th scope="col">Eylem</th>
+                      <th scope="col">Durum değişimi</th>
+                      <th scope="col" className="hidden md:table-cell">
+                        Aktör
+                      </th>
+                      <th scope="col" className="hidden xl:table-cell">
+                        Ayrıntı
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  </thead>
+                  <tbody>
+                    {audit.items.map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                          {formatDateTime(entry.createdAt)}
+                        </td>
+                        <td className="font-medium">{actionLabel(entry.action)}</td>
+                        <td>
+                          {entry.fromStatus || entry.toStatus ? (
+                            <span className="font-mono text-[11px]">
+                              {entry.fromStatus ? STATUS_LABELS[entry.fromStatus] : '—'} →{' '}
+                              {entry.toStatus ? STATUS_LABELS[entry.toStatus] : '—'}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="hidden md:table-cell">{actorLabel(entry.actorId)}</td>
+                        <td
+                          className="hidden max-w-md truncate xl:table-cell"
+                          title={payloadSummary(entry)}
+                        >
+                          {payloadSummary(entry)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </>
   );
 }

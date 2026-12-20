@@ -12,9 +12,9 @@ export default async function SandboxPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Model testi"
+        eyebrow="Model laboratuvarı"
         title="AI Deneme"
-        description="Kendi fotoğrafını yükle; eğitilmiş dedektörün ne bulduğunu, skorunu ve vereceği kararı canlı gör. Bu alan ihbar oluşturmaz."
+        description="Bir fotoğraf yükleyin; dedektörün tespitlerini, skorunu ve karar bandını canlı görün. Görsel kaydedilmez, ihbar oluşturmaz."
       />
       <SandboxClient />
     </>

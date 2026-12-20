@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * İhbar görselini gösterir; dosya saklama süresi dolduğu için yoksa
- * kırık görsel yerine sakin bir yer tutucuya düşer.
+ * kırık görsel yerine sade bir yer tutucuya düşer.
  */
 export function ReportImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
@@ -19,10 +19,10 @@ export function ReportImage({ src, alt }: { src: string; alt: string }) {
 
   if (failed) {
     return (
-      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/40 px-6 text-center">
-        <ImageOff aria-hidden="true" className="h-8 w-8 text-muted-foreground" />
-        <p className="text-sm font-medium">Görsel bulunamadı</p>
-        <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-[3px] border border-dashed border-border bg-muted/40 px-6 text-center">
+        <ImageOff aria-hidden="true" className="h-6 w-6 text-muted-foreground" />
+        <p className="text-[13px] font-medium">Görsel bulunamadı</p>
+        <p className="max-w-sm text-[12px] leading-relaxed text-muted-foreground">
           Saklama süresi dolmuş veya görsel anonimleştirmede kaldırılmış olabilir.
         </p>
       </div>
@@ -36,7 +36,7 @@ export function ReportImage({ src, alt }: { src: string; alt: string }) {
       src={src}
       alt={alt}
       onError={() => setFailed(true)}
-      className="max-h-[520px] w-full rounded-xl border border-border/70 bg-muted object-contain"
+      className="max-h-[560px] w-full rounded-[3px] border border-border bg-[#0f141d] object-contain"
     />
   );
 }

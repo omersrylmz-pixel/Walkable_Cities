@@ -1,18 +1,15 @@
 import Link from 'next/link';
 
 import { ApiErrorPanel } from '@/components/ui/api-error-panel';
-import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pagination } from '@/components/ui/pagination';
 import { Select } from '@/components/ui/select';
 import { getReviewQueue } from '@/lib/api-client';
 import { requireReviewer } from '@/lib/auth/server';
-import { VIOLATION_LABELS, formatAge, formatDateTime, formatScore, formatPercent } from '@/lib/format';
+import { VIOLATION_LABELS, formatAge, formatDateTime, formatPercent, formatScore } from '@/lib/format';
 import { VIOLATION_TYPES, type ViolationType } from '@/lib/types';
 
 export const metadata = { title: 'İnceleme kuyruğu' };
@@ -77,71 +74,83 @@ export default async function ReviewQueuePage({
       <PageHeader
         eyebrow="İnceleme"
         title="İnceleme kuyruğu"
-        description={`Otomatik karar bandına girmeyen (${band}) ihbarlar, güven skoruna göre yüksekten düşüğe sıralanır.`}
-        actions={<Badge variant="warning">{queue.total} kayıt</Badge>}
+        description="Otomatik karar bandına girmeyen ihbarlar; güven skoruna göre yüksekten düşüğe sıralanır."
+        actions={
+          <p className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-semibold text-foreground">{queue.total}</span> KAYIT
+            <span className="mx-2 text-border">|</span>
+            BANT {band}
+          </p>
+        }
       />
 
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle>Filtreler</CardTitle>
-          <CardDescription>
-            Eşikler API'den gelir; yüklenemezse varsayılan değerler kullanılır.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form method="get" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="space-y-2">
-              <Label htmlFor="violationType">İhlal türü</Label>
-              <Select id="violationType" name="violationType" defaultValue={violationType ?? ''}>
-                <option value="">Tümü</option>
-                {VIOLATION_TYPES.map((value) => (
-                  <option key={value} value={value}>
-                    {VIOLATION_LABELS[value]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="minScore">Min. skor</Label>
-              <Input
-                id="minScore"
-                name="minScore"
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                inputMode="decimal"
-                defaultValue={minScore}
-                placeholder={queue.thresholds.manualReview.toFixed(2)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="maxScore">Maks. skor</Label>
-              <Input
-                id="maxScore"
-                name="maxScore"
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                inputMode="decimal"
-                defaultValue={maxScore}
-                placeholder={queue.thresholds.autoAccept.toFixed(2)}
-              />
-            </div>
-            <div className="flex items-end gap-2">
-              <button type="submit" className={buttonVariants({ size: 'sm' })}>
-                Filtrele
-              </button>
-              {hasFilters ? (
-                <Link href="/review" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-                  Temizle
-                </Link>
-              ) : null}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+      <form
+        method="get"
+        className="mb-4 grid gap-3 rounded-[3px] border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_8.5rem_8.5rem_auto] lg:items-end"
+      >
+        <div className="space-y-1">
+          <label htmlFor="violationType" className="tech-label block">
+            İhlal türü
+          </label>
+          <Select
+            id="violationType"
+            name="violationType"
+            defaultValue={violationType ?? ''}
+            className="h-8 text-xs"
+          >
+            <option value="">Tümü</option>
+            {VIOLATION_TYPES.map((value) => (
+              <option key={value} value={value}>
+                {VIOLATION_LABELS[value]}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="minScore" className="tech-label block">
+            Min. skor
+          </label>
+          <Input
+            id="minScore"
+            name="minScore"
+            type="number"
+            min={0}
+            max={1}
+            step={0.05}
+            inputMode="decimal"
+            defaultValue={minScore}
+            placeholder={queue.thresholds.manualReview.toFixed(2)}
+            className="h-8 font-mono text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="maxScore" className="tech-label block">
+            Maks. skor
+          </label>
+          <Input
+            id="maxScore"
+            name="maxScore"
+            type="number"
+            min={0}
+            max={1}
+            step={0.05}
+            inputMode="decimal"
+            defaultValue={maxScore}
+            placeholder={queue.thresholds.autoAccept.toFixed(2)}
+            className="h-8 font-mono text-xs"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="submit" className={buttonVariants({ size: 'sm', className: 'h-8' })}>
+            Filtrele
+          </button>
+          {hasFilters ? (
+            <Link href="/review" className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8' })}>
+              Temizle
+            </Link>
+          ) : null}
+        </div>
+      </form>
 
       {queue.items.length === 0 ? (
         <EmptyState
@@ -150,70 +159,92 @@ export default async function ReviewQueuePage({
         />
       ) : (
         <>
-          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {queue.items.map((report) => {
-              const score = report.confidenceScore ?? 0;
-              const scorePercent = Math.round(score * 100);
-              return (
-                <li key={report.id}>
-                  <Card className="flex h-full flex-col transition-shadow duration-200 hover:shadow-float">
-                    <CardHeader className="flex-1">
-                      <div className="flex items-start justify-between gap-3">
-                        <Badge variant="outline">{VIOLATION_LABELS[report.violationType]}</Badge>
-                        <span className="text-xs text-muted-foreground">
-                          {formatAge(report.capturedAt)} önce
+          <div className="overflow-x-auto rounded-[3px] border border-border bg-card">
+            <table className="data-table">
+              <caption className="sr-only">Manuel inceleme bekleyen ihbarlar</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="w-24">
+                    Skor
+                  </th>
+                  <th scope="col">İhlal</th>
+                  <th scope="col" className="hidden lg:table-cell">
+                    H3
+                  </th>
+                  <th scope="col">Yaş</th>
+                  <th scope="col" className="hidden xl:table-cell">
+                    Yakalandı
+                  </th>
+                  <th scope="col" className="w-24 text-right">
+                    İşlem
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {queue.items.map((report) => {
+                  const score = report.confidenceScore ?? 0;
+                  const scorePercent = Math.round(score * 100);
+                  return (
+                    <tr key={report.id}>
+                      <td>
+                        <span className="block font-mono text-[13px] font-semibold tabular-nums">
+                          {formatScore(report.confidenceScore)}
                         </span>
-                      </div>
-                      <CardTitle className="mt-2 text-lg">
-                        Skor {formatScore(report.confidenceScore)}
-                      </CardTitle>
-                      <CardDescription>
-                        {report.description ?? 'Açıklama girilmemiş.'}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      <div>
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Güven skoru</span>
-                          <span className="tabular-nums">{formatPercent(score, 0)}</span>
-                        </div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                        <div
-                          className="h-full rounded-full bg-amber-500"
-                          style={{ width: `${Math.min(100, Math.max(4, scorePercent))}%` }}
-                        />
-                      </div>
-                      </div>
-                      <dl className="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                          <dt className="text-muted-foreground">Yakalandı</dt>
-                          <dd>{formatDateTime(report.capturedAt)}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground">Görsel</dt>
-                          <dd>{report.imageCount} adet</dd>
-                        </div>
-                        <div className="col-span-2">
-                          <dt className="text-muted-foreground">H3 hücresi</dt>
-                          <dd>
-                            <code className="rounded bg-muted px-1.5 py-0.5">{report.h3.cell ?? 'yok'}</code>
-                          </dd>
-                        </div>
-                      </dl>
-                      <Link
-                        href={`/review/${report.id}`}
-                        className={buttonVariants({ className: 'w-full' })}
-                      >
-                        İncele ve karar ver
-                      </Link>
-                    </CardContent>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
+                        <span className="mt-1 block h-1 w-16 bg-muted" aria-hidden="true">
+                          <span
+                            className="block h-full bg-amber-500"
+                            style={{ width: `${Math.min(100, Math.max(4, scorePercent))}%` }}
+                          />
+                        </span>
+                        <span className="sr-only">Güven skoru {formatPercent(score, 0)}</span>
+                      </td>
+                      <td>
+                        <span className="font-medium">
+                          {VIOLATION_LABELS[report.violationType]}
+                        </span>
+                        <span className="ml-2 font-mono text-[10px] text-muted-foreground">
+                          {report.trackingCode}
+                        </span>
+                        <span
+                          className="mt-0.5 block max-w-xl truncate text-[12px] text-muted-foreground"
+                          title={report.description ?? undefined}
+                        >
+                          {report.description ?? 'Açıklama girilmemiş.'}
+                        </span>
+                      </td>
+                      <td className="hidden font-mono text-[11px] text-muted-foreground lg:table-cell">
+                        {report.h3.cell ?? '—'}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span className="font-mono text-[12px] tabular-nums">
+                          {formatAge(report.capturedAt)}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                          {report.imageCount} görsel
+                        </span>
+                      </td>
+                      <td className="hidden whitespace-nowrap font-mono text-[11px] text-muted-foreground xl:table-cell">
+                        {formatDateTime(report.capturedAt)}
+                      </td>
+                      <td className="text-right">
+                        <Link
+                          href={`/review/${report.id}`}
+                          className={buttonVariants({ size: 'sm', className: 'h-8' })}
+                        >
+                          İncele
+                          <span className="sr-only">
+                            : {VIOLATION_LABELS[report.violationType]} {report.trackingCode}
+                          </span>
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-          <div className="mt-6">
+          <div className="mt-3">
             <Pagination
               total={queue.total}
               limit={queue.limit}

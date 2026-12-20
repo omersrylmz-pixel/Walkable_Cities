@@ -12,7 +12,7 @@ import {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Layers, Loader2, MapPin, TriangleAlert } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -287,18 +287,18 @@ export function ReportMap({
           'circle-color': [
             'step',
             ['get', 'point_count'],
-            '#7dd3fc',
+            '#94a3b8',
             25,
-            '#0ea5e9',
+            '#64748b',
             100,
-            '#0369a1',
+            '#d97706',
             500,
-            '#0c4a6e',
+            '#10151f',
           ],
           'circle-radius': ['step', ['get', 'point_count'], 16, 25, 22, 100, 28, 500, 36],
           'circle-stroke-width': 2,
           'circle-stroke-color': '#ffffff',
-          'circle-opacity': 0.9,
+          'circle-opacity': 0.95,
         },
       });
 
@@ -422,7 +422,7 @@ export function ReportMap({
           const link = document.createElement('a');
           link.href = `/review/${properties.id}`;
           link.textContent = 'İncelemeye git';
-          link.className = 'inline-block pt-1 font-medium text-sky-700 underline';
+          link.className = 'inline-block pt-1 font-medium text-slate-900 underline underline-offset-2';
           container.append(link);
         }
 
@@ -541,23 +541,27 @@ export function ReportMap({
   ).join(', ')})`;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Harita katmanı" className="flex rounded-md border border-border p-1">
+        <div
+          role="group"
+          aria-label="Harita katmanı"
+          className="inline-flex overflow-hidden rounded-[3px] border border-border bg-card p-0.5"
+        >
           <Button
             type="button"
             size="sm"
-            variant={mode === 'points' ? 'secondary' : 'ghost'}
+            variant={mode === 'points' ? 'default' : 'ghost'}
             aria-pressed={mode === 'points'}
+            className="h-7 px-2.5"
             onClick={() => setMode('points')}
           >
-            <MapPin aria-hidden="true" className="h-4 w-4" />
-            Noktalar (kümeleme)
+            Noktalar
           </Button>
           <Button
             type="button"
             size="sm"
-            variant={mode === 'h3' ? 'secondary' : 'ghost'}
+            variant={mode === 'h3' ? 'default' : 'ghost'}
             aria-pressed={mode === 'h3'}
             disabled={loadTest}
             title={
@@ -565,9 +569,9 @@ export function ReportMap({
                 ? 'Yük testi açıkken H3 katmanı kullanılamaz; önce test verisini kapatın.'
                 : undefined
             }
+            className="h-7 px-2.5"
             onClick={() => setMode('h3')}
           >
-            <Layers aria-hidden="true" className="h-4 w-4" />
             H3 yoğunluk
           </Button>
         </div>
@@ -577,45 +581,49 @@ export function ReportMap({
           size="sm"
           variant={loadTest ? 'destructive' : 'outline'}
           aria-pressed={loadTest}
+          className="h-7 px-2.5"
           onClick={() => setLoadTest((value) => !value)}
         >
-          <TriangleAlert aria-hidden="true" className="h-4 w-4" />
           {loadTest ? 'Test verisini kapat' : '10.000 nokta testi'}
         </Button>
 
-        <p className="text-xs text-muted-foreground" aria-live="polite">
+        <p
+          className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground"
+          aria-live="polite"
+        >
           {loadTest ? (
-            <>
-              Sentetik yük testi: 10.000 nokta · H3 katmanı sunucu verisinde kalır
-            </>
+            <>Sentetik yük testi: 10.000 nokta · H3 sunucu verisinde kalır</>
           ) : (
             <>
-              {visiblePoints.length} ihbar · {activeH3.features.length} H3 hücresi · res{' '}
+              {visiblePoints.length} ihbar · {activeH3.features.length} hücre · res{' '}
               {activeResolution}
-              {useServerH3 ? ' · sunucu tarafında hesaplandı' : ' · istemcide hesaplandı'}
+              {useServerH3 ? ' · sunucu' : ' · istemci'}
             </>
           )}
         </p>
       </div>
 
       {error ? (
-        <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <div
+          role="alert"
+          className="rounded-[3px] border border-amber-300 border-l-[3px] border-l-amber-500 bg-amber-50/70 px-3 py-2 text-[12px] text-amber-950"
+        >
           {error}
         </div>
       ) : null}
 
-      <div className="relative overflow-hidden rounded-lg border border-border">
+      <div className="relative overflow-hidden rounded-[3px] border border-border">
         <div
           ref={containerRef}
           role="application"
           aria-label="İhbar haritası. Ok tuşlarıyla gezinin, artı/eksi tuşlarıyla yakınlaştırın."
-          className="h-[62vh] min-h-[420px] w-full bg-muted"
+          className="h-[70vh] min-h-[460px] w-full bg-muted"
         />
 
         {!ready && !error ? (
           <div className="absolute inset-0 flex items-center justify-center bg-background/70">
-            <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
               Harita yükleniyor…
             </span>
           </div>
@@ -623,62 +631,59 @@ export function ReportMap({
 
         {mode === 'h3' && ready && activeH3.features.length === 0 ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-            <div className="rounded-md border border-border bg-card/95 px-4 py-3 text-center text-sm shadow-sm">
-              <p className="font-medium">Bu filtreyle eşleşen H3 hücresi yok.</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Zaman aralığını genişletmeyi veya ihlal türü filtresini kaldırmayı deneyin.
+            <div className="rounded-[3px] border border-border bg-card/95 px-4 py-3 text-center">
+              <p className="text-[13px] font-medium">Bu filtreyle eşleşen H3 hücresi yok.</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Zaman aralığını genişletin veya ihlal türü filtresini kaldırın.
               </p>
             </div>
           </div>
         ) : null}
 
-        <div className="pointer-events-none absolute bottom-4 left-4 rounded-md border border-border bg-card/95 px-3 py-2 text-xs shadow-sm">
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-[3px] border border-border bg-card/95 px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground">
           {mode === 'points' ? (
             <ul className="space-y-1">
-              <li className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-600" aria-hidden="true" /> İncelemede
+              <li className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-[1px] bg-amber-600" aria-hidden="true" />{' '}
+                İncelemede
               </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" aria-hidden="true" /> Kabul
+              <li className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-[1px] bg-emerald-600" aria-hidden="true" />{' '}
+                Kabul
               </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-red-600" aria-hidden="true" /> Ret
+              <li className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-[1px] bg-red-600" aria-hidden="true" /> Ret
               </li>
             </ul>
           ) : (
             <div className="space-y-1">
-              <p className="font-medium">
-                H3 hücresindeki ihbar sayısı · res {activeResolution}
+              <p className="font-semibold uppercase tracking-[0.06em] text-foreground">
+                H3 · ihbar sayısı · res {activeResolution}
               </p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <span>az</span>
                 <span
-                  className="h-2 w-24 rounded-sm"
+                  className="h-1.5 w-24 rounded-[1px]"
                   style={{ background: legendGradient }}
                   aria-hidden="true"
                 />
                 <span>çok</span>
               </div>
-              <ul className="flex justify-between gap-3 text-[10px] text-muted-foreground">
+              <ul className="flex justify-between gap-3 text-[10px]">
                 {h3Scale.legend.map((item) => (
                   <li key={`${item.count}-${item.color}`}>{item.label}</li>
                 ))}
               </ul>
-              <p className="text-[10px] text-muted-foreground">
-                {activeH3.features.length} hücre · detay için tıklayın
-              </p>
+              <p>{activeH3.features.length} hücre · detay için tıklayın</p>
             </div>
           )}
         </div>
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
         Nokta katmanı MapLibre kümelemesi kullanır; 10.000 nokta testi yalnızca nokta katmanını
-        etkiler ve H3 yoğunluğu her zaman filtrelenmiş gerçek veriden gelir. H3 katmanı API
-        tarafında ({' '}
-        <code className="rounded bg-muted px-1">GET /v1/analytics/h3</code> ) çözünürlük, zaman
-        aralığı ve ihlal türü filtreleriyle hesaplanır; API'ye ulaşılamazsa noktalardan istemcide
-        yeniden hesaplanır.
+        etkiler. H3 yoğunluğu API'de hesaplanır (<code className="font-mono">GET /v1/analytics/h3</code>
+        ); API'ye ulaşılamazsa noktalardan istemcide türetilir.
       </p>
     </div>
   );

@@ -1,7 +1,4 @@
-import { History, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
-
 import { ApiErrorPanel } from '@/components/ui/api-error-panel';
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { getSettings, getSystemAudit } from '@/lib/api-client';
@@ -66,27 +63,21 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Sistem yönetimi"
+        eyebrow="Sistem yapılandırması"
         title="Ayarlar"
-        description="Karar eşikleri ve KVKK politikası yalnızca belediye yöneticisi tarafından değiştirilebilir; her değişiklik değiştirilemez denetim kaydına yazılır."
+        description="Karar eşikleri ve KVKK politikası; her değişiklik değiştirilemez denetim kaydına yazılır."
         actions={
-          <Badge variant="outline">
-            <UserRound aria-hidden="true" className="h-3.5 w-3.5" />
-            {user.name}
-          </Badge>
+          <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+            Yönetici · {user.name}
+          </p>
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader className="flex-row items-start gap-3">
-            <SlidersHorizontal aria-hidden="true" className="mt-1 h-5 w-5 text-primary" />
-            <div className="space-y-1">
-              <CardTitle>Karar eşikleri</CardTitle>
-              <CardDescription>
-                AI skorunun otomatik karara bağlandığı sınırlar (0–1).
-              </CardDescription>
-            </div>
+          <CardHeader>
+            <CardTitle>Karar eşikleri</CardTitle>
+            <CardDescription>AI skorunun otomatik karara bağlandığı sınırlar (0–1).</CardDescription>
           </CardHeader>
           <CardContent>
             <ThresholdForm settings={settings} />
@@ -94,14 +85,9 @@ export default async function SettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start gap-3">
-            <ShieldCheck aria-hidden="true" className="mt-1 h-5 w-5 text-primary" />
-            <div className="space-y-1">
-              <CardTitle>KVKK / saklama politikası</CardTitle>
-              <CardDescription>
-                Görsellerin saklama süresi ve anonimleştirme zorunluluğu.
-              </CardDescription>
-            </div>
+          <CardHeader>
+            <CardTitle>KVKK ve saklama</CardTitle>
+            <CardDescription>Görsel saklama süresi ve anonimleştirme zorunluluğu.</CardDescription>
           </CardHeader>
           <CardContent>
             <PrivacyForm settings={settings} />
@@ -109,22 +95,16 @@ export default async function SettingsPage() {
         </Card>
       </div>
 
-      <Card className="mt-6">
-        <CardHeader className="flex-row items-start justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle>Sistem denetim kaydı</CardTitle>
-            <CardDescription>
-              {audit.total} kayıt · yalnızca ekleme yapılabilir
-            </CardDescription>
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <History aria-hidden="true" className="h-3.5 w-3.5" />
-            Son 50 değişiklik
+      <Card className="mt-4">
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <CardTitle>Sistem denetim kaydı</CardTitle>
+          <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+            {audit.total} kayıt · son 50
           </span>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {audit.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="p-4 text-[13px] text-muted-foreground">
               Henüz ayar değişikliği yok. İlk eşik veya KVKK güncellemesi burada görünecek.
             </p>
           ) : (
@@ -135,27 +115,34 @@ export default async function SettingsPage() {
                   <tr>
                     <th scope="col">Zaman</th>
                     <th scope="col">Değişiklik</th>
-                    <th scope="col" className="hidden md:table-cell">Aktör</th>
-                    <th scope="col" className="hidden lg:table-cell">Anahtar</th>
-                    <th scope="col" className="hidden lg:table-cell">Yeni değer</th>
+                    <th scope="col" className="hidden md:table-cell">
+                      Aktör
+                    </th>
+                    <th scope="col" className="hidden lg:table-cell">
+                      Anahtar
+                    </th>
+                    <th scope="col" className="hidden lg:table-cell">
+                      Yeni değer
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {audit.items.map((entry) => (
                     <tr key={entry.id}>
-                      <td className="whitespace-nowrap text-muted-foreground">
+                      <td className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">
                         {formatDateTime(entry.createdAt)}
                       </td>
                       <td className="font-medium">
                         {ACTION_LABELS[entry.action] ?? entry.action}
                       </td>
                       <td className="hidden md:table-cell">{actorLabel(entry.actorId)}</td>
-                      <td className="hidden lg:table-cell">
-                        <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                          {entry.targetKey ?? '—'}
-                        </code>
+                      <td className="hidden lg:table-cell font-mono text-[11px]">
+                        {entry.targetKey ?? '—'}
                       </td>
-                      <td className="hidden max-w-sm truncate lg:table-cell" title={valueSummary(entry)}>
+                      <td
+                        className="hidden max-w-sm truncate font-mono text-[11px] xl:table-cell"
+                        title={valueSummary(entry)}
+                      >
                         {valueSummary(entry)}
                       </td>
                     </tr>

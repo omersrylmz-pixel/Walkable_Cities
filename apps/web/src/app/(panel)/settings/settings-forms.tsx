@@ -1,6 +1,6 @@
 'use client';
 
-import { AlarmClock, CheckCircle2, Loader2, Save, ShieldCheck } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useActionState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ function StatusMessage({ state }: { state: SettingsState }) {
     return (
       <div
         role="alert"
-        className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+        className="rounded-[3px] border border-destructive/30 border-l-[3px] border-l-destructive bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
       >
         {state.error}
       </div>
@@ -27,7 +27,7 @@ function StatusMessage({ state }: { state: SettingsState }) {
     return (
       <div
         role="status"
-        className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900"
+        className="rounded-[3px] border border-emerald-300 border-l-[3px] border-l-emerald-600 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-950"
       >
         {state.success}
       </div>
@@ -40,14 +40,14 @@ export function ThresholdForm({ settings }: { settings: SystemSettings }) {
   const [state, formAction, pending] = useActionState(saveThresholds, initialState);
 
   return (
-    <form action={formAction} className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Güven skoru bu sınırların üstündeyse ihbar otomatik kabul edilir; orta bant manuel
-        inceleme kuyruğuna düşer. Değişiklik yalnızca bundan sonraki kararları etkiler.
+    <form action={formAction} className="space-y-3.5">
+      <p className="text-[12px] leading-relaxed text-muted-foreground">
+        Skor bu sınırların üstündeyse ihbar otomatik kabul edilir; orta bant manuel inceleme
+        kuyruğuna düşer. Değişiklik yalnızca bundan sonraki kararları etkiler.
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
           <Label htmlFor="autoAccept">Otomatik kabul eşiği (≥)</Label>
           <Input
             id="autoAccept"
@@ -59,14 +59,14 @@ export function ThresholdForm({ settings }: { settings: SystemSettings }) {
             inputMode="decimal"
             defaultValue={settings.thresholds.autoAccept}
             required
+            className="h-8 font-mono text-xs"
           />
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600" />
+          <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
             Şu an {settings.thresholds.autoAccept.toFixed(2)}
           </p>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="manualReview">Manuel inceleme eşiği (≥)</Label>
           <Input
             id="manualReview"
@@ -78,20 +78,25 @@ export function ThresholdForm({ settings }: { settings: SystemSettings }) {
             inputMode="decimal"
             defaultValue={settings.thresholds.manualReview}
             required
+            className="h-8 font-mono text-xs"
           />
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <AlarmClock aria-hidden="true" className="h-3.5 w-3.5 text-amber-600" />
-            Bu değerin altı otomatik ret bandıdır
+          <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+            Şu an {settings.thresholds.manualReview.toFixed(2)} · altı otomatik ret
           </p>
         </div>
       </div>
 
       <StatusMessage state={state} />
 
-      <Button type="submit" disabled={pending} size="sm" variant="default">
-        {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-        {pending ? 'Kaydediliyor…' : 'Eşikleri kaydet'}
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="submit" disabled={pending} size="sm">
+          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : null}
+          {pending ? 'Kaydediliyor…' : 'Eşikleri kaydet'}
+        </Button>
+        <p className="text-[11px] text-muted-foreground">
+          Değişiklik denetim kaydına yazılır.
+        </p>
+      </div>
     </form>
   );
 }
@@ -100,14 +105,14 @@ export function PrivacyForm({ settings }: { settings: SystemSettings }) {
   const [state, formAction, pending] = useActionState(savePrivacy, initialState);
 
   return (
-    <form action={formAction} className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Saklama süresi dolan ihbar görselleri temizlik görevi tarafından silinir. Anonimleştirme
-        zorunluluğu açıkken yüz/plaka bulanıklaştırması başarısız olursa ihbar kabul edilmez.
+    <form action={formAction} className="space-y-3.5">
+      <p className="text-[12px] leading-relaxed text-muted-foreground">
+        Saklama süresi dolan görseller temizlik görevi tarafından silinir. Anonimleştirme
+        zorunluyken bulanıklaştırma başarısız olursa ihbar kabul edilmez.
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
+      <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+        <div className="space-y-1.5">
           <Label htmlFor="retentionDays">Görsel saklama süresi (gün)</Label>
           <Input
             id="retentionDays"
@@ -119,26 +124,37 @@ export function PrivacyForm({ settings }: { settings: SystemSettings }) {
             inputMode="numeric"
             defaultValue={settings.privacy.retentionDays}
             required
+            className="h-8 font-mono text-xs"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
             Şu an {settings.privacy.retentionDays} gün · aralık 30–3650
           </p>
         </div>
 
-        <div className="flex items-start gap-3 pt-1">
-          <input
-            id="anonymizationRequired"
-            name="anonymizationRequired"
-            type="checkbox"
-            defaultChecked={settings.privacy.anonymizationRequired}
-            className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]"
-          />
-          <label htmlFor="anonymizationRequired" className="text-sm">
-            Anonimleştirme zorunlu
-            <span className="mt-0.5 block text-xs text-muted-foreground">
-              Kapalıysa anonimleştirme başarısız olsa bile ihbar kaydedilir ve
-              <code className="mx-1 rounded bg-muted px-1">integrity.anonymization</code>
-              alanında <code className="rounded bg-muted px-1">failed</code> olarak işaretlenir.
+        <div className="space-y-1.5">
+          <span className="block text-[12px] font-medium leading-none text-foreground">
+            Anonimleştirme
+          </span>
+          <label
+            htmlFor="anonymizationRequired"
+            className="flex cursor-pointer items-start gap-2.5 rounded-[3px] border border-border bg-muted/30 px-3 py-2.5 transition-colors hover:bg-muted/50 has-[:checked]:border-foreground/30 has-[:checked]:bg-muted/60"
+          >
+            <input
+              id="anonymizationRequired"
+              name="anonymizationRequired"
+              type="checkbox"
+              defaultChecked={settings.privacy.anonymizationRequired}
+              className="mt-0.5 h-3.5 w-3.5 accent-[#10151f]"
+            />
+            <span className="min-w-0">
+              <span className="block text-[13px] font-medium leading-5">
+                Anonimleştirme zorunlu
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                Kapalıysa başarısız anonimleştirme ihbarı engellemez;{' '}
+                <code className="font-mono text-[10px]">integrity.anonymization</code> ={' '}
+                <code className="font-mono text-[10px]">failed</code> olarak işaretlenir.
+              </span>
             </span>
           </label>
         </div>
@@ -146,15 +162,13 @@ export function PrivacyForm({ settings }: { settings: SystemSettings }) {
 
       <StatusMessage state={state} />
 
-      <Button type="submit" disabled={pending} size="sm" variant="secondary">
-        {pending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-        {pending ? 'Kaydediliyor…' : (
-          <>
-            <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-            KVKK politikasını kaydet
-          </>
-        )}
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="submit" disabled={pending} size="sm" variant="secondary">
+          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : null}
+          {pending ? 'Kaydediliyor…' : 'KVKK politikasını kaydet'}
+        </Button>
+        <p className="text-[11px] text-muted-foreground">Yalnızca yeni ihbarları etkiler.</p>
+      </div>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useActionState, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -39,7 +39,7 @@ export function WorkflowForm({
 
   if (targets.length === 0) {
     return (
-      <p className="rounded-xl border border-border/60 bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground">
+      <p className="rounded-[3px] border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
         Bu ihbar birleştirildiği için operasyon aksiyonu kapalıdır.
       </p>
     );
@@ -50,7 +50,7 @@ export function WorkflowForm({
   const noteRequired = needsNote(target);
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-3.5">
       <input type="hidden" name="reportId" value={reportId} />
       <input type="hidden" name="currentStatus" value={currentStatus} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
@@ -59,19 +59,19 @@ export function WorkflowForm({
       {state.error ? (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+          className="rounded-[3px] border border-destructive/30 border-l-[3px] border-l-destructive bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
         >
           {state.error}
         </div>
       ) : null}
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Aksiyon</legend>
-        <div className="grid gap-2">
+      <fieldset className="space-y-1.5">
+        <legend className="text-[12px] font-medium text-foreground">Aksiyon</legend>
+        <div className="divide-y divide-border overflow-hidden rounded-[3px] border border-border">
           {targets.map((value) => (
             <label
               key={value}
-              className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3.5 transition-all hover:border-foreground/20 hover:bg-muted/50 has-[:checked]:border-ink has-[:checked]:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30"
+              className="flex cursor-pointer items-start gap-2.5 bg-card px-3 py-2.5 transition-colors hover:bg-muted/50 has-[:checked]:bg-muted/70 has-[:checked]:shadow-[inset_2px_0_0_#10151f] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring/40"
             >
               <input
                 type="radio"
@@ -79,13 +79,13 @@ export function WorkflowForm({
                 value={value}
                 checked={target === value}
                 onChange={() => setSelected(value)}
-                className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]"
+                className="mt-0.5 h-3.5 w-3.5 accent-[#10151f]"
               />
-              <span>
-                <span className="block text-sm font-semibold">
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold leading-5">
                   {WORKFLOW_ACTION_LABELS[value] ?? WORKFLOW_STATUS_LABELS[value]}
                 </span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">
+                <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">
                   {WORKFLOW_ACTION_HINTS[value] ?? 'Vatandaşın gördüğü durum güncellenir.'}
                 </span>
               </span>
@@ -94,8 +94,8 @@ export function WorkflowForm({
         </div>
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
           <Label htmlFor="assignedUnit">
             Sorumlu birim{unitRequired ? ' (zorunlu)' : ''}
           </Label>
@@ -104,6 +104,7 @@ export function WorkflowForm({
             name="assignedUnit"
             defaultValue={currentUnit ?? ''}
             required={unitRequired}
+            className="h-8 text-xs"
           >
             <option value="">Birim seçin</option>
             {ASSIGNED_UNITS.map((unit) => (
@@ -114,7 +115,7 @@ export function WorkflowForm({
           </Select>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="slaHours">Hedef çözüm süresi (saat)</Label>
           <Input
             id="slaHours"
@@ -124,15 +125,14 @@ export function WorkflowForm({
             max={24 * 90}
             inputMode="numeric"
             placeholder="Örn. 48"
+            className="h-8 font-mono text-xs"
           />
-          <p className="text-xs text-muted-foreground">Boş bırakılırsa mevcut SLA korunur.</p>
+          <p className="text-[11px] text-muted-foreground">Boşsa mevcut SLA korunur.</p>
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="note">
-          Vatandaş notu{noteRequired ? ' (zorunlu)' : ''}
-        </Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="note">Vatandaş notu{noteRequired ? ' (zorunlu)' : ''}</Label>
         <Textarea
           id="note"
           name="note"
@@ -144,12 +144,12 @@ export function WorkflowForm({
               : 'Vatandaşın göreceği kısa açıklama (isteğe bağlı).'
           }
         />
-        <p className="text-xs text-muted-foreground">
-          Bu metin vatandaşın takip ekranında görünür. En fazla 500 karakter.
+        <p className="text-[11px] text-muted-foreground">
+          Takip ekranında görünür. En fazla 500 karakter.
         </p>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <Label htmlFor="internalNote">İç not (vatandaşa görünmez)</Label>
         <Textarea
           id="internalNote"
@@ -160,16 +160,12 @@ export function WorkflowForm({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
-          {pending ? (
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-          ) : (
-            <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-          )}
+        <Button type="submit" disabled={pending} size="sm">
+          {pending ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : null}
           {pending ? 'Kaydediliyor…' : 'Aksiyonu uygula'}
         </Button>
-        <span className="text-xs text-muted-foreground">
-          Durum değişikliği vatandaşın takip kodunda anında görünür.
+        <span className="text-[11px] text-muted-foreground">
+          Durum değişikliği takip kodunda anında görünür.
         </span>
       </div>
     </form>

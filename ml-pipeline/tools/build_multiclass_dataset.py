@@ -411,7 +411,9 @@ PS_SURFACE_REPO = "projectsidewalk/sidewalk-validator-ai-dataset-surfaceproblem"
 PS_SURFACE_REVISION = "23f32c0758861db075146e861ddd447bb674fc23"
 #: Etiket noktası kare kırpmanın tam merkezinde; yüzey sorunu bu oranlık
 #: merkez kutunun içinde kabul edilir (kutu-tabanlı dedektör için zayıf etiket).
-PS_SURFACE_CENTER_BOX = 0.5
+#: %50 kutu çok fazla sağlam parke içerdiği için pozitif/negatif ayrımı
+#: öğrenilemiyordu; %30'luk merkez kutu bozulmaya odaklanır.
+PS_SURFACE_CENTER_BOX = 0.3
 
 
 def prepare_rdd_usa() -> tuple[list, list]:

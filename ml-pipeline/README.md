@@ -149,9 +149,9 @@ Sınıf -> ihlal türü -> önem eşlemesi [`configs/label_map.yaml`](configs/la
 | `street_furniture` | COCO 2017 (chair, dining table, bench, potted plant, traffic light, fire hydrant, stop sign, parking meter; sahnedeki araçlar da `vehicle_on_walkway` olarak) | COCO → YOLO kutu |
 | `construction_material` | `Junhan0518/Traffic_Cone` | VOC XML → YOLO kutu |
 | `surface_defect` | `STAM/genova-road-damage`, `Ryukijano/Pothole-detection-Yolov8`, `keremberke/pothole-segmentation`, RDD2022 United_States (D00–D40) | COCO / YOLO / VOC → YOLO kutu |
-| `surface_defect` (kaldırım) | Project Sidewalk `sidewalk-validator-ai-dataset-surfaceproblem` (HF, rev `23f32c0758861db075146e861ddd447bb674fc23`) | `correct/` kırpmaları (640 px, etiket merkezli) → merkezde %50'lik zayıf kutu (`ps_*`, yalnız kare kırpmalar); `incorrect/` kırpmaları → boş etiketli zor negatif |
+| `surface_defect` (kaldırım) | Project Sidewalk `sidewalk-validator-ai-dataset-surfaceproblem` (HF, rev `23f32c0758861db075146e861ddd447bb674fc23`) | `correct/` kırpmaları (640 px, etiket merkezli) → merkezde %30'luk zayıf kutu (`ps_*`, yalnız kare kırpmalar); `incorrect/` kırpmaları → boş etiketli zor negatif |
 
-Project Sidewalk kırpmaları gerçek kaldırım yüzey sorunlarını (kabarmış/çökmüş parke taşı, çatlak, eksik taş) içerir; etiket noktası kırpmanın merkezinde olduğu için kutu-tabanlı dedektöre merkez kutulu zayıf etiketle eklenir. Aynı dağılımdan insan oyuyla "sorun yok" denmiş kırpmalar arka plan olarak verilir ve temiz parke/kaldırımda yanlış pozitifi baskılar.
+Project Sidewalk kırpmaları gerçek kaldırım yüzey sorunlarını (kabarmış/çökmüş parke taşı, çatlak, eksik taş) içerir; etiket noktası kırpmanın merkezinde olduğu için kutu-tabanlı dedektöre merkez kutulu zayıf etiketle eklenir. Merkez kutu %50'den %30'a daraltıldı: %50 kutu sağlam parkeyi de kapsadığı için pozitif/negatif ayrımı zorlaşıyor ve `surface_defect` olasılıkları düşük güvenli düzeye sıkışıyordu. Aynı dağılımdan insan oyuyla "sorun yok" denmiş kırpmalar arka plan olarak verilir ve temiz parke/kaldırımda yanlış pozitifi baskılar.
 
 ## Akış
 

@@ -38,7 +38,12 @@ interface AnalyzeResponse {
   metrics: { overlapRatio: number; obstructionRatio: number; topConfidence: number; detectionCount: number };
   score: { raw: number; calibrated: number; temperature: number };
   decision: { outcome: string; status: string; reason: string };
-  latency: { totalMs: number; detectorMs: number; segmenterMs: number };
+  latency: {
+    totalMs: number;
+    detectorMs: number;
+    segmenterMs: number;
+    surfaceClassifierMs?: number;
+  };
 }
 
 interface ModelsResponse {
@@ -64,6 +69,15 @@ const CROSSWALK_TRAINING = [
   { label: 'Duyarlılık (recall)', value: '0,965' },
   { label: 'Pozitif yakalama', value: '%87,3' },
   { label: 'Yanlış alarm', value: '%0,8' },
+];
+
+const SURFACE_CLASSIFIER_TRAINING = [
+  { label: 'Pozitif tetik', value: '%79,8' },
+  { label: 'Negatif tetik', value: '%15,1' },
+  { label: 'Tetik eşiği', value: '0,96' },
+  { label: 'Saha neg. maks.', value: '0,925' },
+  { label: 'Girdi', value: '224²' },
+  { label: 'Boyut', value: '24,6 MB' },
 ];
 
 const VIOLATION_LABELS: Record<string, string> = {
@@ -95,7 +109,11 @@ const REPORT_CATEGORIES = [
 ];
 
 const PIPELINE_STEPS: Array<[string, string, string]> = [
-  ['01', 'Dedektör', 'Araç, masa-sandalye, inşaat malzemesi ve yüzey bozulmasını kutular.'],
+  [
+    '01',
+    'Dedektör',
+    'Araç, masa-sandalye, inşaat malzemesi ve yüzey bozulmasını kutular; hiç tespit yoksa yüzey sınıflandırıcı yedeği devreye girer.',
+  ],
   ['02', 'Segmenter', 'Kaldırım ve yaya geçidi maskesini üretir; kutu örtüşmesini hesaplar.'],
   [
     '03',
@@ -313,6 +331,12 @@ export function SandboxClient() {
             name="YOLO11n · yaya geçidi dedektörü"
             description="CDSet-3434. Araç geçitle kaldırımdan çok örtüşürse ihlali “yaya geçidi ihlali”ne yükseltir; dosya yoksa adım atlanır. Doğrulama 308 görsel / 283 kutu; binary saha testi (354 geçitli / 1.416 geçitsiz) eşik 0,35, yanlış alarm hedefi %1 altı."
             metrics={CROSSWALK_TRAINING}
+          />
+          <ModelRow
+            code="DED-03"
+            name="DINOv2 tiny · yüzey sınıflandırıcı yedeği"
+            description="Project Sidewalk quantized_surface_problem_dinov2_tiny (kuantize ONNX). Yalnızca dedektör hiç tespit bulamadığında çalışır; görselin merkez %70 kırpmasındaki yüzey sorunu olasılığı eşiği aşarsa surface_defect bölgesi üretir. Yedek kaynaklı tespitler otomatik kabul edilmez, en fazla manuel incelemeye çıkar. Ölçüm, dedektörün sıfır tespit verdiği Project Sidewalk test kırpmalarıdır (267 pozitif / 139 negatif); saha negatiflerinde tetiklenme yoktur."
+            metrics={SURFACE_CLASSIFIER_TRAINING}
           />
         </div>
       </Card>

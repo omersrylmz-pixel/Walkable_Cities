@@ -107,7 +107,9 @@ yüklenen görseller saklanmaz ve ihbar oluşturmaz.
   sunucu tarafı sınırlar yine de geçerlidir. "Temizle" önizlemeyi ve sonucu sıfırlar.
 - **Model kartı:** v3 doğrulama metrikleri (mAP50 0,670 · mAP50-95 0,422 · precision 0,668 ·
   recall 0,639; 16.976 görsel, 59.946 kutu; yüzey bozulması mAP50-95 0,183 → 0,336), yaya geçidi dedektörü
-  metrik kartı ve rapor kapsamındaki 5 ihlal türünün model karşılıkları.
+  metrik kartı, DINOv2 tiny yüzey sınıflandırıcı yedeği (DED-03: Project Sidewalk testinde sıfır tespitli
+  kırpmalarda %79,8 pozitif / %15,1 negatif tetik, eşik 0,96, saha negatif maksimumu 0,925) ve rapor
+  kapsamındaki 5 ihlal türünün model karşılıkları.
 - **Sınıf etiketleri:** `vehicle_on_walkway`, `vehicle_on_crosswalk` (yaya geçidi yükseltmesi),
   `street_furniture` (masa-sandalye + sabit engel), `construction_material`, `surface_defect`.
 - **API uçları:** `GET /api/ai/models` ve `POST /api/ai/analyze` (oturum gerekli; AI adresi

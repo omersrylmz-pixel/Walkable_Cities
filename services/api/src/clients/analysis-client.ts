@@ -23,7 +23,7 @@ const analyzeResponseSchema = z.object({
   deterministic: z.boolean(),
   models: z.array(
     z.object({
-      role: z.enum(['detector', 'segmenter']),
+      role: z.enum(['detector', 'segmenter', 'crosswalk', 'surface_classifier']),
       name: z.string(),
       version: z.string(),
       loaded: z.boolean(),
@@ -72,6 +72,7 @@ const analyzeResponseSchema = z.object({
     preprocessMs: z.number(),
     detectorMs: z.number(),
     segmenterMs: z.number(),
+    surfaceClassifierMs: z.number().optional(),
     postprocessMs: z.number(),
     totalMs: z.number(),
   }),

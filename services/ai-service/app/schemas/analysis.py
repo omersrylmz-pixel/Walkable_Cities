@@ -11,7 +11,7 @@ from pydantic.alias_generators import to_camel
 
 DecisionOutcome = Literal["auto_accept", "manual_review", "auto_reject"]
 Backend = Literal["onnx", "heuristic"]
-ModelRole = Literal["detector", "segmenter", "crosswalk"]
+ModelRole = Literal["detector", "segmenter", "crosswalk", "surface_classifier"]
 
 
 class ApiModel(BaseModel):
@@ -105,6 +105,7 @@ class LatencyOut(ApiModel):
     preprocess_ms: float
     detector_ms: float
     segmenter_ms: float
+    surface_classifier_ms: float = 0.0
     postprocess_ms: float
     total_ms: float
 

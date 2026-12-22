@@ -42,7 +42,9 @@ curl -X POST http://localhost:8001/v1/anonymize \
 görsel (JPEG / PNG / WebP)
   └─> çözme + EXIF yönü + alfa düzleştirme + uzun kenarı ANALYSIS_MAX_DIMENSION'a indirme
         ├─> nesne tespiti (YOLO26 / RF-DETR, ONNX)
-        │      └─> NMS -> araç, tabela, tezgâh, konteyner, inşaat malzemesi kutuları
+        │      ├─> NMS -> araç, tabela, tezgâh, konteyner, inşaat malzemesi kutuları
+        │      └─> hiç tespit yoksa: yüzey sınıflandırıcı (DINOv2 tiny, opsiyonel)
+        │             └─> merkez %70 kırpma, eşik üstü olasılık -> surface_defect bölgesi
         ├─> segmentasyon (kaldırım/yol, Cityscapes SegFormer, ONNX)
         └─> yaya geçidi tespiti (CDSet-3434 zebra YOLO11n, ONNX; opsiyonel) -> kutu maskesi
                └─> walkable = sidewalk ∪ crosswalk; crosswalk bölgesi kaldırım/yoldan çıkarılır
@@ -57,7 +59,7 @@ görsel (JPEG / PNG / WebP)
                      └─> temperature scaling -> karar bandı
 ```
 
-Karar bandı: `>= 0.85` otomatik kabul, `0.60–0.84` manuel inceleme, `< 0.60` otomatik ret. Hiç tespit yoksa sonuç doğrudan `auto_reject` olur.
+Karar bandı: `>= 0.85` otomatik kabul, `0.60–0.84` manuel inceleme, `< 0.60` otomatik ret. Hiç tespit yoksa (yüzey yedek kanalı da tetiklenmediyse) sonuç doğrudan `auto_reject` olur.
 
 **Güvenlik kapısı (`MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15`):** Skor otomatik kabul eşiğini geçse bile konum kanıtı zayıfsa karar `manual_review`'a düşer. Kanıt, `surface_defect` için kaldırım∪yol örtüşmesi ("yüzey örtüşmesi"), diğer sınıflar için yürünebilir alan (kaldırım∪yaya geçidi) örtüşmesidir. Böylece sokakta park etmiş normal araç yanlışlıkla otomatik onaylanmaz; kaldırım/yol bozulması ise yüzey üzerinde olduğu sürece otomatik kabul edilebilir.
 
@@ -122,6 +124,7 @@ Yanıt (kısaltılmış):
     "preprocessMs": 18.2,
     "detectorMs": 74.5,
     "segmenterMs": 51.1,
+    "surfaceClassifierMs": 0.0,
     "postprocessMs": 4.3,
     "totalMs": 148.1
   },
@@ -139,10 +142,13 @@ Yanıt (kısaltılmış):
 | Detektör (DETR) | `[1, 3, 640, 640]` float32, RGB, 0–1, kareye resize | `boxes` (normalize `cx, cy, w, h`), `scores`, `labels` |
 | Segmenter | `[1, 3, 512, 512]` float32, RGB, 0–1 | `[1, C, H, W]` logits veya sınıf indeksleri |
 | Yaya geçidi dedektörü | `[1, 3, 512, 512]` float32, RGB, 0–1, letterbox (dolgu `114`) | `output0 [1, 4+nc, A]` (kutu xywh + sınıf skorları; tek sınıf, `imgsz=512` için statik `[1, 5, 5376]`) |
+| Yüzey sınıflandırıcı | `[1, 3, 224, 224]` float32, RGB, shortest edge 256 (bicubic) + center crop 224, ImageNet mean/std | `logits [1, 2]`; sınıf 0 = görselde yüzey sorunu var (`correct`), sınıf 1 = yok (`incorrect`) |
 
 Segmentasyon sınıfları: `0 background`, `1 sidewalk`, `2 crosswalk`, `3 road`, `4 obstacle`. Cityscapes eşlemesinde `crosswalk` kanalı ölüdür (`-30` logit); yaya geçidi maskesi ayrı CDSet-3434 dedektöründen (`CROSSWALK_MODEL_FILE`, varsa) gelir. Dedektör geçit kutularını görselin gerçek boyutuna geri izdüşürüp birleşik dikdörtgen maskeye dönüştürür (`crosswalk` sınıfı kutu etiketlidir; piksel maskesi üretilmez). Dosya yoksa yükseltme kuralı pratikte tetiklenmez ve `crosswalkRatio` 0 kalır. Yaya geçidi modeli yüklendiğinde `modelVersion` üçüncü bileşeni (`+crosswalk@<hash>`) içerir; `/v1/models` çıktısında `crosswalk` rolüyle listelenir.
 
 **Yaya geçidi modeli (CDSet-3434):** YOLO11n, 25 epoch, imgsz 640; doğrulama (308 görsel / 283 kutu) kutu mAP50 **0,993**, mAP50-95 **0,782**, precision 0,970, recall 0,965. `binary_testset_1770` (354 pozitif / 1.416 negatif) üzerinde eşik 0,35 iken pozitif yakalama %87,3, negatif yanlış alarm %0,8 (eşik 0,25'te %87,6 / %1,4).
+
+**Yüzey bozulması yedek sınıflandırıcısı (`surface_classifier.onnx`):** Project Sidewalk `quantized_surface_problem_dinov2_tiny_onnx` (HF rev `abb3eacd9009245fd3301d01d14bdca37fb2ded1`, kuantize DINOv2 tiny, 24,6 MB). Yalnızca **dedektör hiç tespit bulamadığında** çalışır; görselin merkez %70 kırpmasında yüzey sorunu olasılığını hesaplar. Olasılık `SURFACE_CLASSIFIER_THRESHOLD` (varsayılan **0,96**) üstündeyse merkez kırpma `surface_defect` bölgesi olarak hatta girer ve sınıf-duyarlı yüzey skoru ile karar bandına girer; yedek kaynaklı tespitler karar kapısında otomatik kabulden alıkonur (en fazla `manual_review`; `_guard_surface_fallback_decision`). `SURFACE_CLASSIFIER_ENABLED=false` veya dosya yoksa kanal devre dışıdır; `modelVersion` ve `/v1/models` çıktısına `surface_classifier@<hash>` olarak eklenir. Bu kanal sayesinde yalnızca deforme kaldırım içeren (araç/mobilya içermeyen) kareler `auto_reject` yerine yüzey tespitiyle değerlendirilir. Model yüklenmezse `modelVersion` alanı bu bileşeni içermez.
 
 Sınıf adları şu öncelikle yüklenir:
 

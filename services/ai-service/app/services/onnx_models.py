@@ -56,6 +56,9 @@ class ModelRegistry:
         self.segmenter: LoadedModel | None = None
         #: Ayrı yaya geçidi (zebra) segmentasyon modeli; opsiyoneldir.
         self.crosswalk: LoadedModel | None = None
+        #: Dedektör sıfır tespit verdiğinde yüzey sorununu doğrulayan ikili
+        #: sınıflandırıcı (DINOv2 tiny, kuantize ONNX); opsiyoneldir.
+        self.surface_classifier: LoadedModel | None = None
         self.states: list[ModelState] = []
         self.warmup_ms: float | None = None
         self.loaded_at: float | None = None
@@ -76,6 +79,12 @@ class ModelRegistry:
             path=self.settings.crosswalk_path,
             input_size=self.settings.crosswalk_input_size,
         )
+        if self.settings.surface_classifier_enabled:
+            self.surface_classifier = self._load(
+                role="surface_classifier",
+                path=self.settings.surface_classifier_path,
+                input_size=self.settings.surface_classifier_input_size,
+            )
         self.loaded_at = time.time()
 
     def _load(self, *, role: str, path: Path, input_size: int) -> LoadedModel | None:
@@ -136,6 +145,10 @@ class ModelRegistry:
             if self.crosswalk:
                 size = self.settings.crosswalk_input_size
                 self.crosswalk.run(np.zeros((1, 3, size, size), dtype=np.float32))
+
+            if self.surface_classifier:
+                size = self.settings.surface_classifier_input_size
+                self.surface_classifier.run(np.zeros((1, 3, size, size), dtype=np.float32))
         except Exception:  # noqa: BLE001 - warm-up başarısızlığı servisi durdurmamalı
             logger.exception("Model warm-up sırasında hata")
         finally:
@@ -163,6 +176,10 @@ class ModelRegistry:
                 parts.append(f"{self.segmenter.state.name}@{self.segmenter.state.version}")
             if self.crosswalk:
                 parts.append(f"{self.crosswalk.state.name}@{self.crosswalk.state.version}")
+            if self.surface_classifier:
+                parts.append(
+                    f"{self.surface_classifier.state.name}@{self.surface_classifier.state.version}"
+                )
             return "+".join(parts)
         return "heuristic-baseline-v1"
 

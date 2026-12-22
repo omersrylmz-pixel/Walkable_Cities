@@ -29,12 +29,23 @@ class Settings(BaseSettings):
     detector_model_file: str = "detector.onnx"
     segmenter_model_file: str = "segmenter.onnx"
     crosswalk_model_file: str = "crosswalk.onnx"
+    surface_classifier_model_file: str = "surface_classifier.onnx"
 
     # Model sözleşmesi
     detector_output_format: Literal["yolo", "detr"] = "yolo"
     detector_input_size: int = 640
     segmenter_input_size: int = 512
     crosswalk_input_size: int = 512
+
+    # Yüzey bozulması yedek sınıflandırıcısı (DINOv2 tiny, kuantize ONNX).
+    # Yalnızca dedektör hiç tespit bulamadığında çalışır; eşik altındaki
+    # olasılıklar tespit üretmez. `surface_classifier_enabled=false` ile veya
+    # model dosyası yokken kanal tamamen devre dışı kalır.
+    surface_classifier_enabled: bool = True
+    surface_classifier_input_size: int = 224
+    surface_classifier_resize_short_edge: int = 256
+    surface_classifier_crop_fraction: float = 0.7
+    surface_classifier_threshold: float = 0.96
     #: Yaya geçidi dedektörü (CDSet-3434) güven eşiği. Binary testte 0.35:
     #: pozitif yakalama %87,3; negatif yanlış alarm %0,8.
     crosswalk_confidence_threshold: float = 0.35
@@ -111,6 +122,10 @@ class Settings(BaseSettings):
     @property
     def crosswalk_path(self) -> Path:
         return Path(self.model_dir) / self.crosswalk_model_file
+
+    @property
+    def surface_classifier_path(self) -> Path:
+        return Path(self.model_dir) / self.surface_classifier_model_file
 
     @property
     def classes_path(self) -> Path:

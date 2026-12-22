@@ -33,6 +33,7 @@ from app.services.heuristic import heuristic_detect, heuristic_segment
 from app.services.imaging import decode_image, rle_encode
 from app.services.onnx_models import ModelRegistry
 from app.services.scoring import (
+    Decision,
     box_overlap_ratios,
     compute_overlap,
     decide,
@@ -45,6 +46,7 @@ from app.services.segmenter import (
     OnnxSegmenter,
     merge_crosswalk_mask,
 )
+from app.services.surface_classifier import OnnxSurfaceClassifier
 
 #: İstenen request id üst sınırı (başlıktan gelen değerler için).
 MAX_REQUEST_ID_LENGTH = 64
@@ -68,6 +70,11 @@ class Analyzer:
         self._crosswalk = (
             OnnxCrosswalkDetector(registry.crosswalk, settings)
             if registry.crosswalk
+            else None
+        )
+        self._surface_classifier = (
+            OnnxSurfaceClassifier(registry.surface_classifier, settings)
+            if registry.surface_classifier
             else None
         )
 
@@ -99,6 +106,31 @@ class Analyzer:
             detector_start = time.perf_counter()
             detections = heuristic_detect(image.rgb)
             detector_ms = _elapsed_ms(detector_start)
+
+        # Yüzey bozulması yedek kanalı: dedektör hiçbir engel bulamadığında
+        # görselin merkez kırpmasını ikili sınıflandırıcıya sorar. Yalnızca
+        # yüksek güvenli (>= surface_classifier_threshold) yüzey sorunları
+        # `surface_defect` bölgesi olarak hatta girer; aksi halde tespit yok.
+        surface_classifier_ms = 0.0
+        surface_fallback_used = False
+        if self._surface_classifier is not None and not detections:
+            classifier_start = time.perf_counter()
+            crop = self._surface_classifier.center_crop(image.rgb)
+            probability = self._surface_classifier.problem_probability(image.rgb, crop)
+            surface_classifier_ms = _elapsed_ms(classifier_start)
+            if probability >= self.settings.surface_classifier_threshold:
+                surface_fallback_used = True
+                detections = [
+                    Detection(
+                        label="surface_defect",
+                        class_id=_class_id_for(self.registry.class_names, "surface_defect"),
+                        confidence=probability,
+                        x1=float(crop.x1),
+                        y1=float(crop.y1),
+                        x2=float(crop.x2),
+                        y2=float(crop.y2),
+                    )
+                ]
 
         if self._segmenter is not None:
             segmenter_start = time.perf_counter()
@@ -183,6 +215,8 @@ class Analyzer:
             evidence_ratio=evidence_ratio,
             evidence_label=evidence_label,
         )
+        if surface_fallback_used:
+            decision = _guard_surface_fallback_decision(decision, calibrated_score)
 
         detection_outputs = [
             DetectionOut(
@@ -267,6 +301,7 @@ class Analyzer:
                 preprocess_ms=preprocess_ms,
                 detector_ms=detector_ms,
                 segmenter_ms=segmenter_ms,
+                surface_classifier_ms=surface_classifier_ms,
                 postprocess_ms=postprocess_ms,
                 total_ms=total_ms,
             ),
@@ -276,6 +311,32 @@ class Analyzer:
 
     def model_versions(self) -> list[ModelVersion]:
         return [ModelVersion(**entry) for entry in self.registry.describe()]
+
+
+def _guard_surface_fallback_decision(decision: Decision, score: float) -> Decision:
+    """Yedek sınıflandırıcıdan gelen tespitleri otomatik kabulden alıkoyar.
+
+    Yüzey sınıflandırıcı merkez kırpmaya baktığı için zemin örtüşmesi yüksek
+    çıkabilir; bu da Project Sidewalk negatiflerinde yanlış otomatik kabul
+    üretiyordu. Yedek kaynaklı tespitler en fazla manuel incelemeye çıkar.
+    """
+    if decision.outcome != "auto_accept":
+        return decision
+    return Decision(
+        outcome="manual_review",
+        status="pending_review",
+        reason=(
+            f"Skor {score:.2f} yüksek ama tespit yalnızca yüzey sınıflandırıcı "
+            "yedeğinden geldi; insan onayı gerekli"
+        ),
+    )
+
+
+def _class_id_for(class_names: list[str], label: str) -> int:
+    try:
+        return class_names.index(label)
+    except ValueError:
+        return -1
 
 
 def _stable_sort(detections: list[Detection]) -> list[Detection]:

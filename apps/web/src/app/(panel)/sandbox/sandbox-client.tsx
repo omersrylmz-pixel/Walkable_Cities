@@ -578,7 +578,7 @@ export function SandboxClient() {
                 </p>
                 <p className="mt-0.5 text-[12px] leading-relaxed">{result.decision.reason}</p>
               </div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+              <p className="break-all font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
                 {result.modelVersion} · {result.backend} · {result.latency.totalMs.toFixed(0)} ms
               </p>
             </CardContent>

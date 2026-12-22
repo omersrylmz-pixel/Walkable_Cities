@@ -118,6 +118,7 @@ Araç kutusunun yaya geçidi maskesiyle örtüşmesi `CROSSWALK_PROMOTE_OVERLAP`
 | Nesne tespiti | YOLO26 (hız/denge), RF-DETR (doğruluk karşılaştırması) | Engel kutuları + sınıf + güven |
 | Segmentasyon | Kaldırım (SegFormer-B0, Cityscapes 5 sınıf) | Yürünebilir alan maskesi |
 | Yaya geçidi | YOLO11n dedektörü (CDSet-3434) → kutu maskesi | Geçit bölgesi; araç yükseltme kuralı |
+| Yüzey yedeği | DINOv2 tiny ikili sınıflandırıcı (yalnızca dedektör tespiti yoksa, opsiyonel) | `surface_defect` bölgesi + olasılık |
 | Örtüşme | Geometrik hesap (model değil) | `overlap_ratio`, `walkable_area_ratio` |
 | Skor füzyonu | Kalibre edilmiş ağırlıklı birleşim | `confidence_score` (0–1) |
 
@@ -152,6 +153,28 @@ Sınıf -> ihlal türü -> önem eşlemesi [`configs/label_map.yaml`](configs/la
 | `surface_defect` (kaldırım) | Project Sidewalk `sidewalk-validator-ai-dataset-surfaceproblem` (HF, rev `23f32c0758861db075146e861ddd447bb674fc23`) | `correct/` kırpmaları (640 px, etiket merkezli) → merkezde %30'luk zayıf kutu (`ps_*`, yalnız kare kırpmalar); `incorrect/` kırpmaları → boş etiketli zor negatif |
 
 Project Sidewalk kırpmaları gerçek kaldırım yüzey sorunlarını (kabarmış/çökmüş parke taşı, çatlak, eksik taş) içerir; etiket noktası kırpmanın merkezinde olduğu için kutu-tabanlı dedektöre merkez kutulu zayıf etiketle eklenir. Merkez kutu %50'den %30'a daraltıldı: %50 kutu sağlam parkeyi de kapsadığı için pozitif/negatif ayrımı zorlaşıyor ve `surface_defect` olasılıkları düşük güvenli düzeye sıkışıyordu. Aynı dağılımdan insan oyuyla "sorun yok" denmiş kırpmalar arka plan olarak verilir ve temiz parke/kaldırımda yanlış pozitifi baskılar.
+
+### Dedektör v4 / v5 denemeleri — sonuçsuz Project Sidewalk öğrenimi
+
+Project Sidewalk kırpmalarını kutulu dedektöre öğretmek için iki ince ayar denendi; ikisi de üretimdeki **v3**'ün yerini almadı:
+
+| Deneme | Tarif | Val mAP50 / mAP50-95 | PS test pozitif `surface_defect` | PS test negatif `surface_defect` |
+| --- | --- | --- | --- | --- |
+| v3 (üretim) | 25 epoch, önceki veri seti | **0,670 / 0,422** | %12,5 | %12,4 |
+| v4 | v3'ten 5 epoch, %50 merkez kutu, lr0 0,002 | — | %2,4 | %2,7 |
+| v5 (5. epoch) | v3'ten 10 epoch, AdamW, lr0 0,0005, `mosaic=1.0`, `close_mosaic=2`, %30 merkez kutu | 0,6596 / 0,4152 | %0,2 | %2,2 |
+| v5 (7. epoch, `best.pt`) | aynı koşu, en iyi fitness | 0,6547 / 0,4156 | %0,2 | %2,0 |
+
+v5 tamamlandı (10 epoch, 3'ü resume): en iyi epoch 7 (`best.pt`; val P 0,664 · R 0,624 · mAP50 0,655 · mAP50-95 0,416; sınıf bazında `surface_defect` mAP50 0,619 / mAP50-95 0,351). Ancak **Project Sidewalk testinde `surface_defect` tespit oranı %0,2'de kaldı**; ham skorlarda pozitiflerin medyanı 0,06, maksimumu 0,13 (eşik 0,25'in altında). Model zayıf merkez kutulu kırpmaları öğrenemedi ve val metrikleri v3'ün altında kaldı. Bu yüzden `services/ai-service/models/detector.onnx` **v3 olarak kaldı**; v4/v5 ağırlıkları yalnızca `runs/detect/` altında yerel kayıt olarak durur.
+
+### Yüzey bozulması yedek sınıflandırıcısı (DINOv2 tiny)
+
+Dedektör sıfır tespit verdiğinde yalnızca deforme kaldırım/çukur içeren kareleri kurtarmak için Project Sidewalk'ın kendi yüzey sınıflandırıcısı eklendi: `projectsidewalk/quantized_surface_problem_dinov2_tiny_onnx` (HF rev `abb3eacd9009245fd3301d01d14bdca37fb2ded1`, 24,6 MB kuantize ONNX). Girdi `pixel_values [1,3,224,224]`; ön işleme görselin **merkez %70 kırpması** → shortest edge 256 (bicubic) → center crop 224 → ImageNet normalizasyonu. Çıktı `logits [1,2]`; sınıf 0 ("correct" = bildirilen yüzey sorunu görselde var) softmax olasılığı kullanılır.
+
+- **Tetik koşulu:** Yalnızca dedektör hiç tespit üretmezse çalışır; olasılık `SURFACE_CLASSIFIER_THRESHOLD=0.96` üstündeyse merkez kırpma `surface_defect` bölgesi olarak hatta girer.
+- **Project Sidewalk test (tüm veri, dedektör sıfır tespit alt kümesi):** 267 pozitifin 213'ü (%79,8) eşiği geçer; 139 negatifin 21'i (%15,1) eşiği geçer (yüksek olasılıklı "incorrect" kırpmaların bir kısmı görsel olarak kırık/çökmüş kaldırım içeriyor — etiket gürültüsü). Merkez kırpma maskenin tamamına yakınını kapsayabildiği için yedek tespitlerde zemin örtüşmesi yüksek çıkabiliyor; bu yüzden **yedek kaynaklı tespitler otomatik kabul edilmez** (`_guard_surface_fallback_decision`, en fazla `manual_review`). Saha regresyon setlerinde sıfır tespitli negatiflerde maksimum olasılık 0,925 (yaya geçidi), 0,787 (mobilya), 0,506 (yüzey) olduğundan eşik 0,96 saha negatiflerinde tetiklenmez.
+- **Tam Analyzer hattı (100 poz / 100 neg, eşik 0,96, guard açık):** Project Sidewalk pozitiflerinde `auto_accept` %1 (taban çizgisiyle aynı), `manual_review` %23 → %65, `surface_defect` %10 → %52; negatiflerde `auto_accept` %1 (fallback dışı `amsterdam_13368`), `manual_review` %39 → %44, `surface_defect` %19 → %24. Saha setlerinin tümünde (araç 10, mobilya 7, yaya geçidi 12, yüzey 14, yüzey-after 0 sıfır tespitli negatif) negatif otomatik kabul %0; yüzey pozitiflerinde `surface_defect` %20 → %40, `auto_accept` %6,7 (taban) olarak kaldı. Deforme kaldırım içeren kullanıcı fotoğrafı: 0,00 `auto_reject` → 0,76 `manual_review`.
+- **Çıktı sözleşmesi:** `/v1/models` ve `modelVersion` içinde `surface_classifier@<hash>` rolü; `latency.surfaceClassifierMs` yalnızca fallback çalıştığında pozitif. Kanal `SURFACE_CLASSIFIER_ENABLED=false` veya dosya yoksa devre dışıdır.
 
 ## Akış
 

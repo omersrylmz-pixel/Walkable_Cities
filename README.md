@@ -4,7 +4,7 @@
 
 Yapay zekâ destekli, KVKK uyumlu ve mekânsal analiz odaklı bir yaya yolu ihlal tespit / karar destek platformu. Vatandaşların sahada çektikleri fotoğraflar, yapay zekâ servisinde nesne tespiti ve segmentasyon ile analiz edilir; güven skoruna göre otomatik kabul, manuel inceleme veya otomatik ret kararı üretilir. Biriken veriler PostGIS + H3 ızgarası üzerinde sıcak nokta (hotspot) analizine dönüşür ve belediye yönetim paneline sunulur.
 
-> **Durum:** Faz 5 — yönetici ayarları (eşikler + KVKK + sistem denetim izi), AI skorlama hattı (AI yokken kural tabanlı yedek skor), sunucu tarafı H3 analitiği (7/8/9 çözünürlük, tür/zaman filtreleri) ve İstanbul demo verisi tamamlandı. **4 sınıflı YOLO11s dedektör (ONNX) eğitildi ve yayında:** kaldırımda araç, mobilya/sabit engel (masa-sandalye dahil), inşaat/geçici engel, yüzey bozulması. Yaya geçidi ihlali, araç kutusu yaya geçidi maskesiyle örtüştüğünde etiket yükseltmesiyle üretilir. Ayrıntılar ve saha ölçümleri: [`ml-pipeline/README.md`](ml-pipeline/README.md).
+> **Durum:** Faz 5 — yönetici ayarları (eşikler + KVKK + sistem denetim izi), AI skorlama hattı (AI yokken kural tabanlı yedek skor), sunucu tarafı H3 analitiği (7/8/9 çözünürlük, tür/zaman filtreleri) ve İstanbul demo verisi tamamlandı. **4 sınıflı YOLO11s dedektör (ONNX) eğitildi ve yayında:** kaldırımda araç, mobilya/sabit engel (masa-sandalye dahil), inşaat/geçici engel, yüzey bozulması. Yaya geçidi ihlali, araç kutusu yaya geçidi maskesiyle örtüştüğünde etiket yükseltmesiyle üretilir. Dedektörün hiç tespit bulamadığı karelerde yalnızca yüzey bozulmasını doğrulayan **DINOv2 tiny yüzey sınıflandırıcı yedeği** (Project Sidewalk, kuantize ONNX) devrededir. Ayrıntılar ve saha ölçümleri: [`ml-pipeline/README.md`](ml-pipeline/README.md).
 
 > **Ürün tasarımı:** [Ürün spesifikasyonu](docs/PRODUCT_SPEC.md) · [Wireframe'ler](docs/WIREFRAMES.md) — vatandaş mobil deneyimi ve belediye arka ofisi.
 
@@ -195,6 +195,8 @@ ONNX ağırlığı yoksa yanıt `backend: "heuristic"` döner. Ayrıntılı söz
 
 Yaya geçidi ihlali ayrı sınıf değildir: model `vehicle_on_crosswalk` etiketi üretmez. Yaya geçidi ayrı bir YOLO11n dedektörüyle (CDSet-3434, val mAP50 **0,993**; ikili saha testinde %87,3 yakalama / %0,8 yanlış alarm) bulunur; araç kutusu geçit bölgesiyle kaldırımdan daha çok örtüşürse AI servisi etiketi `vehicle_on_crosswalk`'a yükseltir (`class_id` model çıktısı olarak `0` kalır).
 
+**Yüzey sınıflandırıcı yedeği:** Dedektör hiçbir engel bulamadığında, yalnızca deforme kaldırım/çukur içeren karelerin 0 tespit / otomatik ret ile kaybolmaması için Project Sidewalk `quantized_surface_problem_dinov2_tiny_onnx` modeli çalışır (`services/ai-service/models/surface_classifier.onnx`, merkez %70 kırpma). Olasılık `SURFACE_CLASSIFIER_THRESHOLD=0.96` üstündeyse merkez kırpma `surface_defect` bölgesi olarak skora girer; yedek kaynaklı tespitler **hiçbir zaman otomatik kabul edilmez**, en fazla `manual_review` üretir (merkez kırpma tüm maskeyi kapsayabildiği için zemin örtüşmesi yüksek çıkabilir). Project Sidewalk testinde dedektörün sıfır tespit verdiği 267 pozitifin %79,8'i, 139 negatifin %15,1'i eşiği geçer (yüksek olasılıklı "incorrect" kırpmaların bir kısmı görsel olarak hasarlı kaldırım içerir); saha regresyon setlerindeki sıfır tespitli negatiflerde en yüksek olasılık 0,925 olduğundan eşik 0,96 saha negatiflerinde tetiklenmez. Tam hat ölçümünde (100+100 Project Sidewalk) pozitiflerde `manual_review` %23 → %65, negatiflerde otomatik kabul %1 → %1 (fallback dışı tek örnek) kalır.
+
 Kendi fotoğrafınla test etmek için panelde **AI Deneme** (`/sandbox`) sayfasını kullanabilirsin; yüklenen görseller saklanmaz ve ihbar oluşturmaz.
 
 ### 3) Yalnızca veritabanı ile çalışın
@@ -256,7 +258,7 @@ npm run web:test             # oturum, H3 ve biçimlendirme testleri
 - MapLibre worker'ı `predev` / `prebuild` / `prestart` script'leriyle `public/` altına otomatik
   kopyalanır.
 - **AI Deneme** (`/sandbox`): kendi fotoğrafını yükle, modelin tespit kutularını, ihlal skorunu ve
-  kararını gör. Model kartı v2 doğrulama metriklerini ve rapor kapsamını gösterir.
+  kararını gör. Model kartı v3 doğrulama metriklerini, yüzey sınıflandırıcı yedeğini ve rapor kapsamını gösterir.
 
 Ayrıntılar: [`apps/web/README.md`](apps/web/README.md).
 
@@ -346,6 +348,8 @@ Yeni ihbar `AI_ANALYSIS_ENABLED=true` iken AI servisine (`POST /v1/analyze`) gö
 
 Tüm gerçek dünya negatif ölçümlerinde yanlış otomatik kabul **%0**'dır (araç 0/10, mobilya 0/7, yaya geçidi 0/12, yüzey 0/14, genel saha testi 0/25); kaldırım kanıtı olmayan yüksek skorlu tespitler `manual_review` bandına düşer. Eğitim verisi 16.976 train / 2.749 val / 491 test görsel, 59.946 etiketli kutu içerir. Metriklerin ayrıntısı ve yeniden üretim komutları: [`ml-pipeline/README.md`](ml-pipeline/README.md).
 
+**Yüzey sınıflandırıcı yedeği ölçümü (DED-03):** Project Sidewalk testinde dedektör sıfır tespit verdiğinde 267 pozitifin **%79,8**'i, 139 negatifin **%15,1**'i 0,96 eşiğini geçer; saha regresyon setlerinin sıfır tespitli negatiflerinde maksimum olasılık 0,925 olduğundan yedek kanal saha negatiflerinde tetiklenmez. Sıfır tespitli tek deforme kaldırım fotoğrafı önce `auto_reject` (0,00) alırken artık `surface_defect` / skor 0,76 ile `manual_review`'a düşer. Tam hatta (100+100 Project Sidewalk) yedek kaynaklı tespitler otomatik kabul edilmediği için pozitiflerde `manual_review` %23 → %65, negatiflerde otomatik kabul %1 (fallback dışı tek örnek) → %1 kalır. Dedektör v4/v5 ince ayarları aynı Project Sidewalk kırpmalarını öğrenemedi (%0,2 pozitif tespit) ve üretimde v3 kaldı.
+
 **Sınıf-duyarlı skorlama ve konum kanıtı:** Tüm tespitler `surface_defect` ise skor, kapsama yerine bozulmanın zemin (kaldırım∪yol) üzerindeki örtüşmesini kullanır (`0,65·güven + 0,20·zemin + 0,15·ağırlık`); `MIN_OVERLAP_FOR_AUTO_ACCEPT=0.15` güvenlik kapısı yüzeyde bu zemin örtüşmesine bakar. Araç/mobilya/inşaat tespitlerinde kanıt yürünebilir alan (kaldırım∪yaya geçidi) örtüşmesidir. Yüzey verisi Genova yol hasarı + Roboflow çukur + `keremberke/pothole-segmentation` + RDD2022 United_States (D00–D40) kaynaklarıyla genişletildi (yüzey kutuları 735 → 10.200 train / 2.042 val).
 
 ### Demo verisi (İstanbul)
@@ -387,6 +391,9 @@ Kök `.env.example` dosyası tüm servisler için tek referanstır. Her servis k
 | `CONFIDENCE_THRESHOLD_AUTO_ACCEPT` | Otomatik kabul eşiği | `0.85` |
 | `CONFIDENCE_THRESHOLD_MANUAL_REVIEW` | Manuel inceleme alt eşiği | `0.60` |
 | `DETECTOR_MODEL_FILE` / `SEGMENTER_MODEL_FILE` | `MODEL_DIR` içindeki ONNX dosya adları | `detector.onnx` / `segmenter.onnx` |
+| `SURFACE_CLASSIFIER_MODEL_FILE` | Yüzey sınıflandırıcı yedeği ONNX dosyası | `surface_classifier.onnx` |
+| `SURFACE_CLASSIFIER_ENABLED` / `SURFACE_CLASSIFIER_THRESHOLD` | Yüzey yedeğini aç/kapat ve tetik eşiği | `true` / `0.96` |
+| `SURFACE_CLASSIFIER_CROP_FRACTION` | Yüzey yedeğinin baktığı merkez kırpma oranı | `0.7` |
 | `DETECTOR_OUTPUT_FORMAT` | Detektör çıktı sözleşmesi: `yolo` veya `detr` | `yolo` |
 | `DETECTOR_INPUT_SIZE` / `SEGMENTER_INPUT_SIZE` | Kare model giriş boyutları | `640` / `512` |
 | `ANALYSIS_MAX_DIMENSION` | Analiz öncesi görselin uzun kenar sınırı | `1024` |

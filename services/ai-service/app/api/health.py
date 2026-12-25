@@ -62,6 +62,7 @@ async def ready(request: Request) -> JSONResponse:
             for entry in registry.describe()
         ],
         "allowHeuristicFallback": settings.allow_heuristic_fallback,
+        "heuristicFallbackActive": registry.backend == "heuristic" and settings.allow_heuristic_fallback,
         "decisionThresholds": {
             "autoAccept": settings.auto_accept_threshold,
             "manualReview": settings.manual_review_threshold,
@@ -78,7 +79,7 @@ async def ready(request: Request) -> JSONResponse:
 
     if not is_ready:
         payload["detail"] = (
-            "ONNX modelleri yüklü değil ve ALLOW_HEURISTIC_FALLBACK kapalı."
+            "Gerekli ONNX modelleri yüklü değil; servis model-ready değil."
         )
 
     return JSONResponse(status_code=200 if is_ready else 503, content=payload)

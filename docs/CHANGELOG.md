@@ -98,3 +98,10 @@ Bu dosya projedeki önemli değişiklikleri faz bazında özetler. Ayrıntılı 
 - PostgreSQL + PostGIS + h3-pg içeren Docker Compose yığını ve `infra/init.sql` şeması.
 - Fastify API ve FastAPI AI servisi iskeletleri, sağlık uçları.
 - README, mimari ve yol haritası dokümanları.
+# 2026-12-25
+
+## Güvenlik
+
+- Heuristic AI fallback varsayılan olarak kapatıldı.
+- Fallback yalnızca development/test ortamlarında açıkça etkinleştirilebilir; production yapılandırması bunu reddeder.
+- Model yokluğunda readiness artık `503` döner; heuristic analizlerde otomatik kabul guard'ı uygulanır.

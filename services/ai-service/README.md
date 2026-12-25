@@ -2,7 +2,7 @@
 
 Nesne tespiti (YOLO / RF-DETR), kaldırım segmentasyonu ve yaya geçidi (zebra) dedektörü ile ihlal tespiti yapan çıkarım servisi.
 
-> **Faz 2 durumu:** Uçtan uca çıkarım hattı, ONNX Runtime oturum yönetimi, overlap hesabı, skor füzyonu/kalibrasyonu ve karar bandı hazır. Gerçek ONNX ağırlıkları repoda olmadığı için geliştirme/CI ortamında deterministik **heuristic** yedek hat kullanılır. Ağırlıklar `models/` dizinine konduğunda otomatik olarak devre dışı kalır.
+> **Faz 2 durumu:** Uçtan uca çıkarım hattı, ONNX Runtime oturum yönetimi, overlap hesabı, skor füzyonu/kalibrasyonu ve karar bandı hazır. Heuristic yedek hat varsayılan olarak kapalıdır; yalnızca `ENVIRONMENT=development` veya `ENVIRONMENT=test` ile açıkça etkinleştirilebilir. Production'da etkinleştirme yapılandırma hatasıdır.
 
 ## Uçlar
 
@@ -166,7 +166,7 @@ Ağırlık yokken kullanılan hat **doğruluk iddiası taşımaz**:
 - Segmentasyon: görselin alt %65'ini yürünebilir alan varsayar.
 - Amaç: API sözleşmesini, overlap/skor/karar akışını ve CI testlerini modelden bağımsız doğrulamak.
 
-Üretimde `ALLOW_HEURISTIC_FALLBACK=false` yapın. Bu durumda model yoksa `/health/ready` ve `/v1/analyze` `503` döner. Yanıt her zaman `backend` alanı ile hangi hattın kullanıldığını açıkça bildirir.
+`ALLOW_HEURISTIC_FALLBACK` varsayılan olarak `false`'dur. Heuristic fallback yalnızca development/test ortamında açıkça `true` yapılabilir. Model yoksa `/health/ready` her ortamda `503` döner; development/test'te fallback etkinse `/v1/analyze` çalışabilir ancak bu servis model-ready değildir. Production'da fallback etkinleştirmeye çalışmak uygulama yapılandırmasını reddeder. Heuristic kararlar hiçbir zaman otomatik kabul üretemez. Yanıt her zaman `backend` alanı ile hangi hattın kullanıldığını açıkça bildirir.
 
 ## Skor Füzyonu ve Kalibrasyon
 
@@ -201,7 +201,7 @@ Sınıf-duyarlılık: Tespitlerin **tamamı** `surface_defect` ise yüzey profil
 | `MAX_IMAGE_DIMENSION` | `4096` | Mutlak piksel kenarı sınırı |
 | `ONNX_INTRA_OP_THREADS` | `2` | CPU iş parçacığı sayısı |
 | `SCORE_TEMPERATURE` | `1.0` | Kalibrasyon sıcaklığı |
-| `ALLOW_HEURISTIC_FALLBACK` | `true` | Ağırlık yoksa yedek hat |
+| `ALLOW_HEURISTIC_FALLBACK` | `false` | Yalnızca development/test'te açıkça etkinleştirilebilen yedek hat |
 | `WARMUP_ON_STARTUP` | `true` | Açılışta sıfır tensörle ısınma |
 | `AUTO_ACCEPT_THRESHOLD` | `0.85` | Otomatik kabul eşiği |
 | `MANUAL_REVIEW_THRESHOLD` | `0.60` | Manuel inceleme alt eşiği |

@@ -7,8 +7,9 @@ Faz 2/3 kapsamı:
   - ONNX Runtime oturum yönetimi (YOLO26 / RF-DETR + segmentasyon)
   - Model warm-up, sürüm raporu ve gecikme ölçümü
 
-Model ağırlıkları yoksa geliştirme/CI için deterministik yedek hat devreye
-girer (`backend: "heuristic"`); `ALLOW_HEURISTIC_FALLBACK=false` ile kapatılır.
+Model ağırlıkları yoksa yalnızca açıkça development/test için etkinleştirilmiş
+deterministik yedek hat kullanılabilir (`backend: "heuristic"`). Production'da
+`ALLOW_HEURISTIC_FALLBACK=true` geçersiz yapılandırmadır.
 Anonimleştirmede karşılık gelen anahtar `ALLOW_HEURISTIC_ANONYMIZATION`'dır.
 """
 

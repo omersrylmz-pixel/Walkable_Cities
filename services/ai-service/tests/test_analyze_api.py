@@ -154,7 +154,7 @@ def test_models_endpoint_describes_registry(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["backend"] == "heuristic"
-    assert body["ready"] is True
+    assert body["ready"] is False
     assert [model["role"] for model in body["models"]] == [
         "detector",
         "segmenter",
@@ -176,11 +176,12 @@ def test_models_endpoint_describes_registry(client: TestClient) -> None:
 def test_readiness_reports_heuristic_fallback(client: TestClient) -> None:
     response = client.get("/health/ready")
 
-    assert response.status_code == 200
+    assert response.status_code == 503
     body = response.json()
-    assert body["status"] == "ready"
+    assert body["status"] == "not_ready"
     assert body["inferenceBackend"] == "heuristic"
     assert body["allowHeuristicFallback"] is True
+    assert body["heuristicFallbackActive"] is True
 
 
 def test_readiness_and_analyze_fail_when_fallback_disabled(tmp_path) -> None:

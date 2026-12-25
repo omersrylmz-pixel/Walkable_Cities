@@ -217,6 +217,8 @@ class Analyzer:
         )
         if surface_fallback_used:
             decision = _guard_surface_fallback_decision(decision, calibrated_score)
+        elif self.registry.backend == "heuristic":
+            decision = _guard_heuristic_decision(decision)
 
         detection_outputs = [
             DetectionOut(
@@ -329,6 +331,17 @@ def _guard_surface_fallback_decision(decision: Decision, score: float) -> Decisi
             f"Skor {score:.2f} yüksek ama tespit yalnızca yüzey sınıflandırıcı "
             "yedeğinden geldi; insan onayı gerekli"
         ),
+    )
+
+
+def _guard_heuristic_decision(decision: Decision) -> Decision:
+    """Heuristic sonuçlar hiçbir zaman otomatik kabul üretemez."""
+    if decision.outcome != "auto_accept":
+        return decision
+    return Decision(
+        outcome="manual_review",
+        status="pending_review",
+        reason="Heuristic yedek hat sonucu otomatik kabul edilemez.",
     )
 
 

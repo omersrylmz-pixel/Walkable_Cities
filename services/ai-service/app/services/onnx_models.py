@@ -166,7 +166,9 @@ class ModelRegistry:
 
     @property
     def ready(self) -> bool:
-        return self.backend == "onnx" or self.settings.allow_heuristic_fallback
+        # Heuristic, model-ready anlamına gelmez. Fallback yalnızca analiz
+        # endpoint'inin development/test akışında çalışabilmesi içindir.
+        return self.backend == "onnx"
 
     @property
     def model_version(self) -> str:

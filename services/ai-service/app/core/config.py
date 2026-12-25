@@ -9,6 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -73,8 +74,9 @@ class Settings(BaseSettings):
         "violation_detector"
     )
 
-    # Ağırlıklar yoksa geliştirme/CI için deterministik yedek hat
-    allow_heuristic_fallback: bool = True
+    # Ağırlıklar yoksa yalnızca açıkça seçilmiş development/test ortamlarında
+    # kullanılabilen deterministik yedek hat.
+    allow_heuristic_fallback: bool = False
     warmup_on_startup: bool = True
 
     # KVKK: yüz/plaka anonimleştirme. Gerçek model yokken sezgisel hat
@@ -95,6 +97,19 @@ class Settings(BaseSettings):
     crosswalk_promote_overlap: float = 0.15
 
     cors_origins: str = "http://localhost:3002,http://localhost:3001"
+
+    @model_validator(mode="after")
+    def validate_runtime_safety(self) -> "Settings":
+        environment = self.environment.strip().lower()
+        if environment not in {"development", "test", "production"}:
+            raise ValueError(
+                "ENVIRONMENT must be one of: development, test, production"
+            )
+        if self.allow_heuristic_fallback and environment == "production":
+            raise ValueError(
+                "ALLOW_HEURISTIC_FALLBACK must be false in production"
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -42,7 +42,11 @@ async def analyze_image(
     registry: ModelRegistry = request.app.state.registry
     analyzer: Analyzer = request.app.state.analyzer
 
-    if not registry.ready:
+    heuristic_allowed = (
+        settings.allow_heuristic_fallback
+        and settings.environment.strip().lower() in {"development", "test"}
+    )
+    if not registry.ready and not heuristic_allowed:
         raise HTTPException(
             status_code=503,
             detail="Model ağırlıkları yüklü değil ve yedek hat devre dışı.",

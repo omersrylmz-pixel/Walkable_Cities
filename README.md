@@ -398,7 +398,7 @@ Kök `.env.example` dosyası tüm servisler için tek referanstır. Her servis k
 | `DETECTOR_INPUT_SIZE` / `SEGMENTER_INPUT_SIZE` | Kare model giriş boyutları | `640` / `512` |
 | `ANALYSIS_MAX_DIMENSION` | Analiz öncesi görselin uzun kenar sınırı | `1024` |
 | `SCORE_TEMPERATURE` | Temperature scaling; `1.0` = kalibrasyon yok | `1.0` |
-| `ALLOW_HEURISTIC_FALLBACK` | Ağırlık yoksa yedek hat (üretimde `false`) | `true` |
+| `ALLOW_HEURISTIC_FALLBACK` | Yalnızca development/test'te açıkça etkinleştirilebilen yedek hat | `false` |
 | `WARMUP_ON_STARTUP` | Açılışta model ısınma çalıştırması | `true` |
 
 > Supabase kullanılacaksa: PostGIS etkinleştirilmeli, `h3` eklentisi mevcut değilse `h3_cell` uygulama katmanında hesaplanmalıdır (bkz. `infra/README.md`).

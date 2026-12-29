@@ -89,6 +89,7 @@ export interface ReportDto {
   violationType: ViolationType;
   violationLabel: string | null;
   status: ReportStatus;
+  analysisStatus?: 'unknown' | 'not_requested' | 'pending' | 'running' | 'succeeded' | 'failed';
   decision: DecisionOutcome | null;
   confidenceScore: number | null;
   severity: number | null;

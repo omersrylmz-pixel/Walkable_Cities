@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { buildH3Features, buildH3Scale } from '@/lib/h3';
+import { selectionHref } from '@/lib/review-workspace';
 import { STATUS_LABELS, VIOLATION_LABELS, formatDateTime, formatScore } from '@/lib/format';
 import type { ReportStatus, ViolationType } from '@/lib/types';
 
@@ -142,11 +143,14 @@ export function ReportMap({
   points,
   canReview,
   h3,
+  selectionBase,
 }: {
   points: MapPoint[];
   canReview: boolean;
   /** Sunucu tarafında filtrelenmiş H3 yoğunluğu; yoksa istemci tarafında hesaplanır. */
   h3?: ServerH3 | null;
+  /** Optional workspace selection target; legacy map links remain unchanged. */
+  selectionBase?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -420,7 +424,9 @@ export function ReportMap({
 
         if (canReview && !String(properties.id).startsWith('synthetic-')) {
           const link = document.createElement('a');
-          link.href = `/review/${properties.id}`;
+          link.href = selectionBase
+            ? selectionHref(selectionBase, String(properties.id))
+            : `/review/${properties.id}`;
           link.textContent = 'İncelemeye git';
           link.className = 'inline-block pt-1 font-medium text-slate-900 underline underline-offset-2';
           container.append(link);
@@ -495,7 +501,7 @@ export function ReportMap({
       mapRef.current = null;
       setReady(false);
     };
-  }, [canReview]);
+  }, [canReview, selectionBase]);
 
   useEffect(() => {
     const map = mapRef.current;

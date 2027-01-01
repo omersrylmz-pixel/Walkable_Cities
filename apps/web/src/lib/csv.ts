@@ -8,7 +8,8 @@ const BOM = '\uFEFF';
 export type CsvValue = string | number | null | undefined;
 
 /** CSV formül enjeksiyonunu tetikleyen başlangıç karakterleri. */
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/u;
+const FORMULA_AFTER_LEADING_SPACE = /^[\s\u0000-\u001F]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/u;
 
 /** Tek bir hücreyi kaçışlar; tırnak, ayırıcı ve satır sonlarını korur. */
 export function csvCell(value: CsvValue): string {
@@ -21,7 +22,9 @@ export function csvCell(value: CsvValue): string {
   }
 
   // Kullanıcı açıklaması "=" ile başlarsa Excel formül olarak çalıştırmasın.
-  const text = FORMULA_PREFIX.test(value) ? `'${value}` : value;
+  const text = FORMULA_PREFIX.test(value) || FORMULA_AFTER_LEADING_SPACE.test(value)
+    ? `'${value}`
+    : value;
 
   if (/[";\r\n]/.test(text) || /^\s|\s$/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;

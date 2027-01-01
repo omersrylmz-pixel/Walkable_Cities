@@ -22,6 +22,7 @@ import {
 } from '@/lib/format';
 import { REPORT_EXPORT_MAX_ROWS } from '@/lib/report-export';
 import { firstParam, parseReportFilters, pickOffset } from '@/lib/report-filters';
+import { stalePageRecoveryOffset } from '@/lib/review-workspace';
 import {
   REPORT_STATUSES,
   VIOLATION_TYPES,
@@ -48,8 +49,7 @@ export default async function ReportsPage({
   const limit = 20;
 
   let result: Awaited<ReturnType<typeof listReports>>;
-  try {
-    result = await listReports({
+  const loadReports = (pageOffset: number) => listReports({
       status,
       violationType,
       workflowStatus,
@@ -58,8 +58,14 @@ export default async function ReportsPage({
       minScore,
       maxScore,
       limit,
-      offset,
+      offset: pageOffset,
     });
+  try {
+    result = await loadReports(offset);
+    const recoveryOffset = stalePageRecoveryOffset(offset, result.pagination.total, result.pagination.limit, result.items.length);
+    if (recoveryOffset !== null) {
+      result = await loadReports(recoveryOffset);
+    }
   } catch (error) {
     return (
       <>

@@ -62,8 +62,9 @@ export function pickScore(value: string | undefined): number | undefined {
 }
 
 export function pickOffset(value: string | undefined): number {
+  if (!value || !/^\d+$/u.test(value)) return 0;
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0) return 0;
+  if (!Number.isSafeInteger(parsed)) return 0;
   return parsed;
 }
 

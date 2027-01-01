@@ -78,6 +78,8 @@ describe('İhbar filtreleri', () => {
     expect(firstParam(['a', 'b'])).toBe('a');
     expect(firstParam(undefined)).toBeUndefined();
     expect(pickOffset('-3')).toBe(0);
+    expect(pickOffset('1e3')).toBe(0);
+    expect(pickOffset('9007199254740992')).toBe(0);
     expect(pickOffset('40')).toBe(40);
     expect(pickScore('0,85')).toBe(0.85);
   });

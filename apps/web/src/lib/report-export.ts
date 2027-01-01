@@ -1,9 +1,21 @@
 import { toCsv, type CsvValue } from './csv';
-import { STATUS_LABELS, VIOLATION_LABELS, WORKFLOW_STATUS_LABELS, formatDateTime } from './format';
+import { VIOLATION_LABELS, WORKFLOW_STATUS_LABELS, formatDateTime } from './format';
 import type { ReportSummaryDto } from './types';
 
 /** Tek bir dışa aktarmada en fazla bu kadar kayıt indirilir. */
 export const REPORT_EXPORT_MAX_ROWS = 5_000;
+
+export function analysisStatusLabel(status: ReportSummaryDto['analysisStatus']): string {
+  switch (status) {
+    case 'succeeded': return 'Tamamlandı';
+    case 'failed': return 'Başarısız';
+    case 'not_requested': return 'İstenmedi';
+    case 'pending': return 'Bekliyor';
+    case 'running': return 'Çalışıyor';
+    case 'unknown': return 'Bilinmiyor';
+    default: return 'Bilinmiyor';
+  }
+}
 
 export const REPORT_CSV_HEADERS = [
   'İhbar No',
@@ -35,7 +47,7 @@ export function buildReportsCsv(items: readonly ReportSummaryDto[]): string {
     report.assignedUnit,
     report.areaLabel,
     VIOLATION_LABELS[report.violationType],
-    STATUS_LABELS[report.status],
+    analysisStatusLabel(report.analysisStatus),
     report.confidenceScore,
     report.severity,
     report.location.latitude,

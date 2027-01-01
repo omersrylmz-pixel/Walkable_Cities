@@ -36,6 +36,7 @@ const API_URL = (
 ).replace(/\/+$/u, '');
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+export const REPORT_PAGE_READ_CONCURRENCY = 4;
 
 export interface ApiErrorDetail {
   path: string;
@@ -318,14 +319,12 @@ export async function getAllReportSummaries(
   const items = [...first.items];
   const pages = Math.min(maxPages, Math.ceil(first.pagination.total / pageSize));
 
-  if (pages > 1) {
-    const requests: Promise<{ items: ReportSummaryDto[]; pagination: Pagination }>[] = [];
-    for (let page = 1; page < pages; page += 1) {
-      requests.push(
-        listReports({ ...baseQuery, limit: pageSize, offset: page * pageSize }),
-      );
-    }
-    const results = await Promise.all(requests);
+  for (let start = 1; start < pages; start += REPORT_PAGE_READ_CONCURRENCY) {
+    const batch = Array.from(
+      { length: Math.min(REPORT_PAGE_READ_CONCURRENCY, pages - start) },
+      (_, index) => listReports({ ...baseQuery, limit: pageSize, offset: (start + index) * pageSize }),
+    );
+    const results = await Promise.all(batch);
     for (const result of results) items.push(...result.items);
   }
 

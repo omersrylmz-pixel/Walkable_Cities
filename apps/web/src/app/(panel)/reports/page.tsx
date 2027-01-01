@@ -21,7 +21,8 @@ import {
   formatScore,
 } from '@/lib/format';
 import { REPORT_EXPORT_MAX_ROWS } from '@/lib/report-export';
-import { firstParam, parseReportFilters, pickOffset } from '@/lib/report-filters';
+import { firstParam, parseReportFilters, pickOffset, reportDetailHref } from '@/lib/report-filters';
+import { stalePageRecoveryOffset } from '@/lib/review-workspace';
 import {
   REPORT_STATUSES,
   VIOLATION_TYPES,
@@ -48,8 +49,7 @@ export default async function ReportsPage({
   const limit = 20;
 
   let result: Awaited<ReturnType<typeof listReports>>;
-  try {
-    result = await listReports({
+  const loadReports = (pageOffset: number) => listReports({
       status,
       violationType,
       workflowStatus,
@@ -58,8 +58,14 @@ export default async function ReportsPage({
       minScore,
       maxScore,
       limit,
-      offset,
+      offset: pageOffset,
     });
+  try {
+    result = await loadReports(offset);
+    const recoveryOffset = stalePageRecoveryOffset(offset, result.pagination.total, result.pagination.limit, result.items.length);
+    if (recoveryOffset !== null) {
+      result = await loadReports(recoveryOffset);
+    }
   } catch (error) {
     return (
       <>
@@ -304,7 +310,7 @@ export default async function ReportsPage({
                     <tr key={report.id}>
                       <td>
                         <Link
-                          href={`/reports/${report.id}`}
+                          href={reportDetailHref(report.id, { status, violationType, workflowStatus, search, sort, minScore, maxScore }, result.pagination.offset)}
                           className="font-mono text-[12px] font-semibold underline-offset-4 hover:underline"
                         >
                           {report.trackingCode}
@@ -350,7 +356,7 @@ export default async function ReportsPage({
                       <td className="text-right">
                         <div className="flex justify-end gap-1.5">
                           <Link
-                            href={`/reports/${report.id}`}
+                          href={reportDetailHref(report.id, { status, violationType, workflowStatus, search, sort, minScore, maxScore }, result.pagination.offset)}
                             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8' })}
                           >
                             Detay

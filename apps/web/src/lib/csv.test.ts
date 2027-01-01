@@ -25,6 +25,25 @@ describe('CSV üretimi', () => {
     expect(csvCell(-5)).toBe('-5');
   });
 
+  it('başındaki boşluk veya kontrol karakterlerinden sonra gelen işaretleri literal tutar', () => {
+    expect(csvCell('  =1+1')).toBe("'  =1+1");
+    expect(csvCell('\u0007@SUM(A1)')).toBe("'\u0007@SUM(A1)");
+    expect(csvCell('\t＋1')).toBe("'\t＋1");
+    expect(csvCell('  açıklama')).toBe('"  açıklama"');
+  });
+
+  it('tab, CR ve LF ile başlayan metinlerde eski literal korumayı sürdürür', () => {
+    expect(csvCell('\tword')).toBe("'\tword");
+    expect(csvCell('\rword')).toBe('"\'\rword"');
+    expect(csvCell('\nword')).toBe('"\'\nword"');
+  });
+
+  it('tam genişlikli formül işaretlerini de etkisizleştirir', () => {
+    expect(csvCell('＝1+1')).toBe("'＝1+1");
+    expect(csvCell('＠SUM(A1)')).toBe("'＠SUM(A1)");
+    expect(csvCell('－5')).toBe("'－5");
+  });
+
   it('boş ve geçersiz sayısal değerleri boş hücreye çevirir', () => {
     expect(csvCell(null)).toBe('');
     expect(csvCell(undefined)).toBe('');

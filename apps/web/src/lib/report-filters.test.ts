@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { firstParam, parseReportFilters, pickOffset, pickScore } from './report-filters';
+import { buildReportListHref, firstParam, parseReportFilters, pickOffset, pickScore, reportDetailHref } from './report-filters';
 
 function fromValues(values: Record<string, string>) {
   return (key: string): string | undefined => values[key];
@@ -78,7 +78,23 @@ describe('İhbar filtreleri', () => {
     expect(firstParam(['a', 'b'])).toBe('a');
     expect(firstParam(undefined)).toBeUndefined();
     expect(pickOffset('-3')).toBe(0);
+    expect(pickOffset('1e3')).toBe(0);
+    expect(pickOffset('9007199254740992')).toBe(0);
     expect(pickOffset('40')).toBe(40);
     expect(pickScore('0,85')).toBe(0.85);
+  });
+
+  it('skor sınırlarını sıkı doğrular ve ters çifti yükselen aralığa çevirir', () => {
+    expect(pickScore(' 0,85 ')).toBe(0.85);
+    expect(pickScore('')).toBeUndefined();
+    expect(pickScore('1e-1')).toBeUndefined();
+    expect(pickScore('0x1')).toBeUndefined();
+    expect(parseReportFilters(fromValues({ minScore: '0.9', maxScore: '0.2', sort: 'recent' }))).toMatchObject({ minScore: 0.2, maxScore: 0.9 });
+    expect(parseReportFilters(fromValues({ minScore: '0.4', sort: 'recent' }))).toMatchObject({ minScore: 0.4, maxScore: undefined });
+  });
+  it('builds an allowlisted encoded detail backlink', () => {
+    const filters = parseReportFilters(fromValues({ status: 'approved', search: 'YY / 1', sort: 'score', minScore: '0', maxScore: '1', unknown: 'token' }));
+    expect(reportDetailHref('id/1', filters, 40)).toBe('/reports/id%2F1?status=approved&search=YY+%2F+1&sort=score&minScore=0&maxScore=1&offset=40');
+    expect(buildReportListHref(parseReportFilters(() => undefined))).toBe('/reports');
   });
 });

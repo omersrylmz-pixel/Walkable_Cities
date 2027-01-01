@@ -19,6 +19,17 @@ export interface ReportFilters {
   minScore?: number;
   maxScore?: number;
 }
+const REPORT_LIST_KEYS = ['status', 'violationType', 'workflowStatus', 'search', 'sort', 'minScore', 'maxScore'] as const;
+export function buildReportListHref(filters: ReportFilters, offset = 0): string {
+  const query = new URLSearchParams();
+  for (const key of REPORT_LIST_KEYS) { const value = filters[key]; if (value !== undefined && value !== '' && !(key === 'sort' && value === 'recent')) query.set(key, String(value)); }
+  if (offset > 0) query.set('offset', String(offset));
+  const encoded = query.toString(); return encoded ? `/reports?${encoded}` : '/reports';
+}
+export function reportDetailHref(id: string, filters: ReportFilters, offset = 0): string {
+  const query = buildReportListHref(filters, offset).split('?')[1];
+  return query ? `/reports/${encodeURIComponent(id)}?${query}` : `/reports/${encodeURIComponent(id)}`;
+}
 
 export function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -54,15 +65,17 @@ export function pickSearch(value: string | undefined): string | undefined {
 }
 
 export function pickScore(value: string | undefined): number | undefined {
-  if (!value) return undefined;
-  const parsed = Number(value.replace(',', '.'));
+  const raw = value?.trim();
+  if (!raw || !/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/u.test(raw)) return undefined;
+  const parsed = Number(raw.replace(',', '.'));
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return undefined;
   return parsed;
 }
 
 export function pickOffset(value: string | undefined): number {
+  if (!value || !/^\d+$/u.test(value)) return 0;
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0) return 0;
+  if (!Number.isSafeInteger(parsed)) return 0;
   return parsed;
 }
 
@@ -72,13 +85,15 @@ export function pickOffset(value: string | undefined): number {
  * bağlantılar API'de 422 hatasına yol açmaz.
  */
 export function parseReportFilters(get: (key: string) => string | undefined): ReportFilters {
+  const minScore = pickScore(get('minScore'));
+  const maxScore = pickScore(get('maxScore'));
   return {
     status: pickStatus(get('status')),
     violationType: pickViolation(get('violationType')),
     workflowStatus: pickWorkflowStatus(get('workflowStatus')),
     search: pickSearch(get('search')),
     sort: pickSort(get('sort')),
-    minScore: pickScore(get('minScore')),
-    maxScore: pickScore(get('maxScore')),
+    minScore: minScore !== undefined && maxScore !== undefined && minScore > maxScore ? maxScore : minScore,
+    maxScore: minScore !== undefined && maxScore !== undefined && minScore > maxScore ? minScore : maxScore,
   };
 }

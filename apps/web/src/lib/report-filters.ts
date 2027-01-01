@@ -19,6 +19,17 @@ export interface ReportFilters {
   minScore?: number;
   maxScore?: number;
 }
+const REPORT_LIST_KEYS = ['status', 'violationType', 'workflowStatus', 'search', 'sort', 'minScore', 'maxScore'] as const;
+export function buildReportListHref(filters: ReportFilters, offset = 0): string {
+  const query = new URLSearchParams();
+  for (const key of REPORT_LIST_KEYS) { const value = filters[key]; if (value !== undefined && value !== '' && !(key === 'sort' && value === 'recent')) query.set(key, String(value)); }
+  if (offset > 0) query.set('offset', String(offset));
+  const encoded = query.toString(); return encoded ? `/reports?${encoded}` : '/reports';
+}
+export function reportDetailHref(id: string, filters: ReportFilters, offset = 0): string {
+  const query = buildReportListHref(filters, offset).split('?')[1];
+  return query ? `/reports/${encodeURIComponent(id)}?${query}` : `/reports/${encodeURIComponent(id)}`;
+}
 
 export function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;

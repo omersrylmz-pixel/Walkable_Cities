@@ -16,6 +16,7 @@ import { ApiError, getAudit, getMeta, getReport, listReportEvents } from '@/lib/
 import { DEV_USERS } from '@/lib/auth/dev-users';
 import { canReview, canViewOriginal } from '@/lib/auth/roles';
 import { requireUser } from '@/lib/auth/server';
+import { buildReportListHref, firstParam, parseReportFilters, pickOffset } from '@/lib/report-filters';
 import {
   DECISION_LABELS,
   STATUS_LABELS,
@@ -119,6 +120,8 @@ export default async function ReportDetailPage({
   const user = await requireUser('/reports');
   const { id } = await params;
   const sp = await searchParams;
+  const listFilters = parseReportFilters((key) => firstParam(sp[key]));
+  const listHref = buildReportListHref(listFilters, pickOffset(firstParam(sp.offset)));
   const ok = (Array.isArray(sp.ok) ? sp.ok[0] : sp.ok) === '1';
 
   let report: Awaited<ReturnType<typeof getReport>>;
@@ -160,7 +163,7 @@ export default async function ReportDetailPage({
         description={`${report.trackingCode} · ${VIOLATION_LABELS[report.violationType]} · ${formatDateTime(report.capturedAt)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/reports" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            <Link href={listHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               ← Listeye dön
             </Link>
             {reviewer ? (

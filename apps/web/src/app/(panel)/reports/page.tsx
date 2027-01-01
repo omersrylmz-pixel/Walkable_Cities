@@ -21,7 +21,7 @@ import {
   formatScore,
 } from '@/lib/format';
 import { REPORT_EXPORT_MAX_ROWS } from '@/lib/report-export';
-import { firstParam, parseReportFilters, pickOffset } from '@/lib/report-filters';
+import { firstParam, parseReportFilters, pickOffset, reportDetailHref } from '@/lib/report-filters';
 import { stalePageRecoveryOffset } from '@/lib/review-workspace';
 import {
   REPORT_STATUSES,
@@ -310,7 +310,7 @@ export default async function ReportsPage({
                     <tr key={report.id}>
                       <td>
                         <Link
-                          href={`/reports/${report.id}`}
+                          href={reportDetailHref(report.id, { status, violationType, workflowStatus, search, sort, minScore, maxScore }, result.pagination.offset)}
                           className="font-mono text-[12px] font-semibold underline-offset-4 hover:underline"
                         >
                           {report.trackingCode}
@@ -356,7 +356,7 @@ export default async function ReportsPage({
                       <td className="text-right">
                         <div className="flex justify-end gap-1.5">
                           <Link
-                            href={`/reports/${report.id}`}
+                          href={reportDetailHref(report.id, { status, violationType, workflowStatus, search, sort, minScore, maxScore }, result.pagination.offset)}
                             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8' })}
                           >
                             Detay

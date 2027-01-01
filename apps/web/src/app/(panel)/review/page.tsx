@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { getReport, getReviewQueue } from '@/lib/api-client';
 import { requireReviewer } from '@/lib/auth/server';
 import { VIOLATION_LABELS, formatAge, formatDateTime, formatScore } from '@/lib/format';
-import { matchesSelectedReport, recordedDecisionLabel, selectionHref } from '@/lib/review-workspace';
+import { matchesSelectedReport, parseReviewOffset, recordedDecisionLabel, selectionHref, stalePageRecoveryOffset } from '@/lib/review-workspace';
 import { VIOLATION_TYPES, type ReportSummaryDto, type ViolationType } from '@/lib/types';
 
 export const metadata = { title: 'Belediye inceleme çalışma alanı' };
@@ -17,7 +17,6 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => Array.isArray(v) ? v[0] : v;
 const pickViolation = (v: string | undefined): ViolationType | undefined => v && (VIOLATION_TYPES as readonly string[]).includes(v) ? v as ViolationType : undefined;
 const pickScore = (v: string | undefined): number | undefined => { const n = v ? Number(v.replace(',', '.')) : NaN; return Number.isFinite(n) && n >= 0 && n <= 1 ? n : undefined; };
-const pickOffset = (v: string | undefined): number => { const n = Number(v); return Number.isInteger(n) && n >= 0 ? n : 0; };
 function aiLabel(report: Pick<ReportSummaryDto, 'analysisStatus'>): string {
   switch (report.analysisStatus) {
     case 'failed': return 'AI analizi başarısız';
@@ -35,13 +34,19 @@ export default async function ReviewWorkspace({ searchParams }: { searchParams: 
   const violationType = pickViolation(first(params.violationType));
   const minScore = pickScore(first(params.minScore));
   const maxScore = pickScore(first(params.maxScore));
-  const offset = pickOffset(first(params.offset));
+  const requestedOffset = parseReviewOffset(first(params.offset));
+  const loadQueue = (pageOffset: number) => getReviewQueue({ violationType, minScore, maxScore, limit: 20, offset: pageOffset });
   let queue;
   try {
-    queue = await getReviewQueue({ violationType, minScore, maxScore, limit: 20, offset });
+    queue = await loadQueue(requestedOffset);
+    const recoveryOffset = stalePageRecoveryOffset(requestedOffset, queue.total, queue.limit, queue.items.length);
+    if (recoveryOffset !== null) {
+      queue = await loadQueue(recoveryOffset);
+    }
   } catch (error) {
     return <><PageHeader title="İnceleme" description="Manuel karar bekleyen ihbarlar." /><ApiErrorPanel error={error} title="İnceleme kuyruğu alınamadı" /></>;
   }
+  const offset = queue.offset;
   const selectedId = first(params.selected);
   const filterBase = `/review?violationType=${encodeURIComponent(violationType ?? '')}&minScore=${encodeURIComponent(String(minScore ?? ''))}&maxScore=${encodeURIComponent(String(maxScore ?? ''))}`;
   const summary = queue.items.find((item) => item.id === selectedId) ?? queue.items[0] ?? null;

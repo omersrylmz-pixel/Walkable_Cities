@@ -54,8 +54,9 @@ export function pickSearch(value: string | undefined): string | undefined {
 }
 
 export function pickScore(value: string | undefined): number | undefined {
-  if (!value) return undefined;
-  const parsed = Number(value.replace(',', '.'));
+  const raw = value?.trim();
+  if (!raw || !/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/u.test(raw)) return undefined;
+  const parsed = Number(raw.replace(',', '.'));
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return undefined;
   return parsed;
 }
@@ -72,13 +73,15 @@ export function pickOffset(value: string | undefined): number {
  * bağlantılar API'de 422 hatasına yol açmaz.
  */
 export function parseReportFilters(get: (key: string) => string | undefined): ReportFilters {
+  const minScore = pickScore(get('minScore'));
+  const maxScore = pickScore(get('maxScore'));
   return {
     status: pickStatus(get('status')),
     violationType: pickViolation(get('violationType')),
     workflowStatus: pickWorkflowStatus(get('workflowStatus')),
     search: pickSearch(get('search')),
     sort: pickSort(get('sort')),
-    minScore: pickScore(get('minScore')),
-    maxScore: pickScore(get('maxScore')),
+    minScore: minScore !== undefined && maxScore !== undefined && minScore > maxScore ? maxScore : minScore,
+    maxScore: minScore !== undefined && maxScore !== undefined && minScore > maxScore ? minScore : maxScore,
   };
 }

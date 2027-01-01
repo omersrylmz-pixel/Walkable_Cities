@@ -81,4 +81,13 @@ describe('İhbar filtreleri', () => {
     expect(pickOffset('40')).toBe(40);
     expect(pickScore('0,85')).toBe(0.85);
   });
+
+  it('skor sınırlarını sıkı doğrular ve ters çifti yükselen aralığa çevirir', () => {
+    expect(pickScore(' 0,85 ')).toBe(0.85);
+    expect(pickScore('')).toBeUndefined();
+    expect(pickScore('1e-1')).toBeUndefined();
+    expect(pickScore('0x1')).toBeUndefined();
+    expect(parseReportFilters(fromValues({ minScore: '0.9', maxScore: '0.2', sort: 'recent' }))).toMatchObject({ minScore: 0.2, maxScore: 0.9 });
+    expect(parseReportFilters(fromValues({ minScore: '0.4', sort: 'recent' }))).toMatchObject({ minScore: 0.4, maxScore: undefined });
+  });
 });

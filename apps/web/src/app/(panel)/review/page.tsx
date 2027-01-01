@@ -9,14 +9,13 @@ import { getReport, getReviewQueue } from '@/lib/api-client';
 import { requireReviewer } from '@/lib/auth/server';
 import { VIOLATION_LABELS, formatAge, formatDateTime, formatScore } from '@/lib/format';
 import { matchesSelectedReport, parseReviewOffset, recordedDecisionLabel, selectionHref, stalePageRecoveryOffset } from '@/lib/review-workspace';
-import { VIOLATION_TYPES, type ReportSummaryDto, type ViolationType } from '@/lib/types';
+import { firstParam, parseReportFilters } from '@/lib/report-filters';
+import { VIOLATION_TYPES, type ReportSummaryDto } from '@/lib/types';
 
 export const metadata = { title: 'Belediye inceleme çalışma alanı' };
 export const dynamic = 'force-dynamic';
 type SearchParams = Record<string, string | string[] | undefined>;
-const first = (v: string | string[] | undefined) => Array.isArray(v) ? v[0] : v;
-const pickViolation = (v: string | undefined): ViolationType | undefined => v && (VIOLATION_TYPES as readonly string[]).includes(v) ? v as ViolationType : undefined;
-const pickScore = (v: string | undefined): number | undefined => { const n = v ? Number(v.replace(',', '.')) : NaN; return Number.isFinite(n) && n >= 0 && n <= 1 ? n : undefined; };
+const first = (v: string | string[] | undefined) => firstParam(v);
 function aiLabel(report: Pick<ReportSummaryDto, 'analysisStatus'>): string {
   switch (report.analysisStatus) {
     case 'failed': return 'AI analizi başarısız';
@@ -31,9 +30,8 @@ function aiLabel(report: Pick<ReportSummaryDto, 'analysisStatus'>): string {
 export default async function ReviewWorkspace({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireReviewer('/review');
   const params = await searchParams;
-  const violationType = pickViolation(first(params.violationType));
-  const minScore = pickScore(first(params.minScore));
-  const maxScore = pickScore(first(params.maxScore));
+  const filters = parseReportFilters((key) => first(params[key]));
+  const { violationType, minScore, maxScore } = filters;
   const requestedOffset = parseReviewOffset(first(params.offset));
   const loadQueue = (pageOffset: number) => getReviewQueue({ violationType, minScore, maxScore, limit: 20, offset: pageOffset });
   let queue;

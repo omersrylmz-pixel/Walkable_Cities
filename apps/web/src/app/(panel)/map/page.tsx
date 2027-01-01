@@ -9,6 +9,7 @@ import { getAllReportSummaries, getAllReportSummariesForStatuses, getH3Analytics
 import { canReview } from '@/lib/auth/roles';
 import { requireUser } from '@/lib/auth/server';
 import { VIOLATION_LABELS, formatNumber, formatScore } from '@/lib/format';
+import { isValidCoordinate } from '@/lib/geo';
 import {
   VIOLATION_TYPES,
   type AnalyticsRange,
@@ -126,8 +127,7 @@ export default async function MapPage({
     points = reports
       .filter(
         (report) =>
-          Number.isFinite(report.location.latitude) &&
-          Number.isFinite(report.location.longitude),
+          isValidCoordinate(report.location.latitude, report.location.longitude),
       )
       .map((report) => ({
         id: report.id,

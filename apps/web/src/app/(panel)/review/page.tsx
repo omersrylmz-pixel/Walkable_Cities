@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { getReport, getReviewQueue } from '@/lib/api-client';
 import { requireReviewer } from '@/lib/auth/server';
 import { VIOLATION_LABELS, formatAge, formatDateTime, formatScore } from '@/lib/format';
+import { isValidCoordinate } from '@/lib/geo';
 import { matchesSelectedReport, parseReviewOffset, recordedDecisionLabel, selectionHref, stalePageRecoveryOffset } from '@/lib/review-workspace';
 import { firstParam, parseReportFilters } from '@/lib/report-filters';
 import { VIOLATION_TYPES, type ReportSummaryDto } from '@/lib/types';
@@ -52,7 +53,7 @@ export default async function ReviewWorkspace({ searchParams }: { searchParams: 
   let detailError: unknown = null;
   if (summary) { try { const loaded = await getReport(summary.id); if (matchesSelectedReport(summary.id, loaded.id)) report = loaded; else detailError = new Error('Seçili kayıt doğrulanamadı.'); } catch (error) { detailError = error; } }
   const image = report?.images.find((item) => item.kind === 'anonymized');
-  const points: MapPoint[] = queue.items.map((item) => ({ id: item.id, lat: item.location.latitude, lng: item.location.longitude, violationType: item.violationType, status: item.status, score: item.confidenceScore, capturedAt: item.capturedAt, cell: item.h3.cell }));
+  const points: MapPoint[] = queue.items.filter((item) => isValidCoordinate(item.location.latitude, item.location.longitude)).map((item) => ({ id: item.id, lat: item.location.latitude, lng: item.location.longitude, violationType: item.violationType, status: item.status, score: item.confidenceScore, capturedAt: item.capturedAt, cell: item.h3.cell }));
 
   return <>
     <PageHeader eyebrow="Belediye çalışma alanı" title="İnceleme" description="Harita, kuyruk ve anonim kanıt aynı ekranda." />
